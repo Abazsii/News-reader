@@ -1,0 +1,28 @@
+{
+ "feeds": {
+  "telex": {
+   "ok": false,
+   "error": "HTTP 403",
+   "lastFetched": "2026-12-03T19:15:52.697Z",
+   "newCount": 0
+  },
+  "hvg": {
+   "ok": true,
+   "error": null,
+   "lastFetched": "2026-12-03T19:15:52.873Z",
+   "title": "HVG",
+   "site": "https://hvg.hu",
+   "newCount": 60
+  },
+  "hn": {
+   "ok": true,
+   "error": null,
+   "lastFetched": "2026-12-03T19:15:56.070Z",
+   "title": "Hacker News: Front Page",
+   "site": "https://news.ycombinator.com/",
+   "newCount": 20
+  }
+ },
+ "lastRefresh": "2026-12-03T19:16:03.763Z",
+ "newLast": 80
+}
