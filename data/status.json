@@ -3,28 +3,28 @@
   "telex": {
    "ok": true,
    "error": null,
-   "lastFetched": "2026-12-04T10:38:52.304Z",
-   "newCount": 9,
+   "lastFetched": "2026-12-04T11:41:46.424Z",
+   "newCount": 4,
    "title": "Telex RSS: Legfrissebb",
    "site": "https://telex.hu/rss"
   },
   "hvg": {
    "ok": true,
    "error": null,
-   "lastFetched": "2026-12-04T10:38:51.926Z",
+   "lastFetched": "2026-12-04T11:41:46.102Z",
    "title": "HVG",
    "site": "https://hvg.hu",
-   "newCount": 14
+   "newCount": 13
   },
   "hn": {
    "ok": true,
    "error": null,
-   "lastFetched": "2026-12-04T10:38:53.961Z",
+   "lastFetched": "2026-12-04T11:41:46.124Z",
    "title": "Hacker News: Front Page",
    "site": "https://news.ycombinator.com/",
-   "newCount": 3
+   "newCount": 0
   }
  },
- "lastRefresh": "2026-12-04T10:38:58.835Z",
- "newLast": 26
+ "lastRefresh": "2026-12-04T11:41:49.317Z",
+ "newLast": 17
 }
