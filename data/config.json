@@ -1,0 +1,39 @@
+{
+ "feeds": [
+  {
+   "id": "telex",
+   "url": "https://telex.hu/rss",
+   "title": "Telex",
+   "folder": "Hírek"
+  },
+  {
+   "id": "hvg",
+   "url": "https://hvg.hu/rss",
+   "title": "HVG",
+   "folder": "Hírek"
+  },
+  {
+   "id": "hn",
+   "url": "https://hnrss.org/frontpage",
+   "title": "Hacker News",
+   "folder": "Tech"
+  }
+ ],
+ "rules": [
+  {
+   "type": "highlight",
+   "keyword": "kripto",
+   "match": "any",
+   "field": "any"
+  }
+ ],
+ "settings": {
+  "keepDays": 14,
+  "maxPerFeed": 200,
+  "fullText": true,
+  "reportHour": 7
+ },
+ "source": "feeds.json",
+ "error": null,
+ "loadedAt": "2026-12-04T22:11:39.467Z"
+}
