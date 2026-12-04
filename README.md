@@ -18,43 +18,35 @@ Saját RSS-olvasó, ami a GitHubon fut. Szerver és havidíj nélkül, a Feeder 
 
 Ha a 3. lépésnél a mentés jogosultsági hibával áll le: **Settings → Actions → General → Workflow permissions → „Read and write permissions”**.
 
-## Feedek, szabályok, beállítások: `feeds.json`
+## Források, mappák, szabályok: Google Táblázat
 
-```json
-{
-  "settings": { "keepDays": 14, "maxPerFeed": 200, "fullText": true },
-  "feeds": [
-    { "id": "telex", "url": "https://telex.hu/rss", "title": "Telex", "folder": "Hírek" }
-  ],
-  "rules": [
-    { "type": "highlight", "keyword": "kripto, bitcoin", "match": "any", "field": "any" },
-    { "type": "mute", "keyword": "AI, LLM", "match": "none", "field": "title", "feedId": "hn" }
-  ]
-}
-```
+A forrásokat, a mappákat és a szabályokat egy Google Táblázat tárolja, amit a program minden frissítéskor beolvas:
 
-| Mező | Jelentés |
-|---|---|
-| `feeds[].url` | RSS/Atom cím. Weboldal címe is lehet: a szkript megkeresi mögötte a feedet. |
-| `feeds[].fullText` | `false` = ennél a feednél ne töltse le a teljes cikket. |
-| `rules[].type` | `highlight`, `mute`, `star`, `later`, `read` |
-| `rules[].match` | `any` (bármelyik szó), `all` (mindegyik), `none` (egyik sem) |
-| `rules[].field` | `any` (cím + összefoglaló), `title`, `author` |
-| `rules[].feedId` | csak erre a feedre vonatkozik (elhagyható) |
-| `settings.keepDays` | hány napig maradjanak meg a cikkek |
+- **Források lap:** minden oszlop tetején egy mappa neve, alatta soronként egy forrás. Formája: RSS-link vagy weboldal-cím, saját névvel `Név | link` (pl. `444 | https://444.hu/feed`).
+- **Szabályok lap:** Kulcsszavak (vesszővel) · Művelet (kiemelés / némítás / csillag / később / olvasott) · Feltétel (bármelyik / mindegyik / egyik sem) · Hol keressen (cím + összefoglaló / cím / szerző) · Mappa vagy forrás (üres = minden cikk).
+- **Beállítások lap:** megőrzés (nap), riport ideje (óra, budapesti idő), teljes szöveg letöltése, forrásonkénti maximum.
 
-A `feeds.json` módosítása után a workflow magától lefut, és pár perc múlva frissül az oldal.
+A táblázat linkjét a **`SHEET_URL`** titok tárolja (Settings → Secrets and variables → Actions), így a nyilvános repóban nem látszik. Ha nincs megadva vagy nem olvasható, a program a legutóbb sikeresen beolvasott beállításokkal (`data/config.json`), végső esetben a `feeds.json` fájllal dolgozik.
 
-A felületen felvett szabályok és az olvasott/csillag jelölések a böngészőben tárolódnak. A Beállításokban exportálhatók és másik eszközre betölthetők.
+## Napi riport e-mailben
+
+Minden nap a beállított órában (alapból 7:00, budapesti idő) egy Excel-fájl megy ki az előző 24 óra híreivel: mappánként külön lap, kattintható címekkel, a kulcsszavas cikkek kiemelve. Az e-mail törzsében a kulcsszavas találatok listája van. A fájl nem kerül be a repóba.
+
+Titkok hozzá: **`GMAIL_USER`** (a küldő Gmail-cím), **`GMAIL_APP_PASSWORD`** (Gmail-alkalmazásjelszó), **`REPORT_TO`** (címzett, vesszővel több is lehet). Azonnali próba: Actions → Feedek frissítése → Run workflow → „Napi riport elküldése most” bejelölve.
 
 ## Chatből vezérelve
 
-Ha a GitHub-fiókod össze van kapcsolva a Claude-dal, elég annyit írni: „add hozzá a 444-et”, „némítsd a foci szót”, „foglald össze a mai híreket”. Claude ilyenkor a `feeds.json`-t szerkeszti, az összefoglalókat pedig a `data/digests.json`-ba írja.
+Ha a GitHub-fiókod össze van kapcsolva a Claude-dal, elég annyit írni: „add hozzá a 444-et”, „némítsd a foci szót”, „foglald össze a mai híreket”. Claude ilyenkor a Google Táblázatot szerkeszti, az összefoglalókat pedig a `data/digests.json`-ba írja.
 
 ## Felépítés
 
 ```
-feeds.json                     feedek, szabályok, beállítások
+feeds.json                     tartalék beállítások (ha a táblázat nem elérhető)
+scripts/config.mjs             a Google Táblázat beolvasása
+scripts/rules.mjs              szabályok kiértékelése
+scripts/report.mjs             napi Excel-riport e-mailben
+data/config.json               a felület ezt olvassa (a bot írja)
+data/text.json                 keresési szöveg (a bot írja)
 scripts/update.mjs             letöltés, teljes szöveg, takarítás → data/
 scripts/build.mjs              Pages oldal összeállítása → _site/
 web/index.html                 a felület

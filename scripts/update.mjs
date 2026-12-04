@@ -8,11 +8,12 @@ import Parser from 'rss-parser';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import sanitizeHtml from 'sanitize-html';
+import { loadConfig } from './config.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
 const ART = path.join(DATA, 'a');
-const UA = 'Mozilla/5.0 (compatible; NewsReader/1.0; +https://github.com/Abazsii/News-reader)';
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const FULLTEXT_MIN = 1200;      // ennél rövidebb feed-tartalomnál megpróbáljuk letölteni a teljes cikket
 const MAX_FULLTEXT_PER_RUN = 60; // egy futásban legfeljebb ennyi cikkoldalt töltünk le
 const vc = new VirtualConsole();
@@ -22,10 +23,24 @@ const idOf = link => 'i-' + crypto.createHash('sha1').update(link).digest('hex')
 const textOf = html => sanitizeHtml(html || '', { allowedTags: [], allowedAttributes: {} }).replace(/\s+/g, ' ').trim();
 const decode = s => new JSDOM('<!doctype html><p></p>', { virtualConsole: vc }).window.document.createRange().createContextualFragment(s || '').textContent;
 
+const HEADERS = { 'User-Agent': UA, 'Accept': 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5', 'Accept-Language': 'hu-HU,hu;q=0.9,en;q=0.8', 'Cache-Control': 'no-cache' };
 async function fetchText(url, ms = 20000) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5' }, redirect: 'follow', signal: AbortSignal.timeout(ms) });
+  const r = await fetch(url, { headers: HEADERS, redirect: 'follow', signal: AbortSignal.timeout(ms) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return { text: await r.text(), url: r.url };
+}
+async function fetchBuf(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return Buffer.from(await r.arrayBuffer());
+}
+// Ha egy oldal tilt (403/429), más címváltozatokkal is megpróbáljuk (www, záró perjel, /feed)
+const variants = u => { const x = new URL(u), out = [u]; const h = x.hostname.startsWith('www.') ? x.hostname.slice(4) : 'www.' + x.hostname;
+  out.push(u.replace(x.hostname, h)); out.push(u.endsWith('/') ? u.slice(0, -1) : u + '/'); return [...new Set(out)]; };
+async function fetchFeed(url) {
+  let last;
+  for (const v of variants(url)) { try { return await fetchText(v); } catch (e) { last = e; if (!/HTTP (403|429|5\d\d)|aborted|fetch failed/i.test(e.message)) break; await new Promise(r => setTimeout(r, 1500)); } }
+  throw last;
 }
 
 function clean(html, base) {
@@ -71,8 +86,9 @@ async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ len
 
 const parser = new Parser({ customFields: { item: [['content:encoded', 'contentEncoded'], ['media:content', 'media', { keepArray: true }], ['media:thumbnail', 'thumb'], ['dc:creator', 'creator']] } });
 
-const cfg = await readJson(path.join(ROOT, 'feeds.json'), { feeds: [], settings: {} });
-const set = { keepDays: 14, maxPerFeed: 200, fullText: true, ...(cfg.settings || {}) };
+const cfg = await loadConfig(ROOT, fetchBuf);
+const set = cfg.settings;
+console.log(`Beállítások forrása: ${cfg.source}, ${cfg.feeds.length} feed, ${cfg.rules.length} szabály`);
 await fs.mkdir(ART, { recursive: true });
 let index = await readJson(path.join(DATA, 'index.json'), []);
 const status = await readJson(path.join(DATA, 'status.json'), { feeds: {} });
@@ -83,7 +99,7 @@ let budget = MAX_FULLTEXT_PER_RUN;
 await pool(cfg.feeds, 4, async f => {
   const st = status.feeds[f.id] || {};
   try {
-    let { text, url } = await fetchText(st.feedUrl || f.url);
+    let { text, url } = await fetchFeed(st.feedUrl || f.url);
     if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(text.slice(0, 2000))) {
       const alt = await discover(text, url);
       if (!alt) throw new Error('Nem találtam RSS/Atom feedet ezen a címen');
@@ -99,7 +115,7 @@ await pool(cfg.feeds, 4, async f => {
       fresh.push({ f, it, id, link, raw, date: isNaN(date) ? new Date() : date });
       n++;
     }
-    Object.assign(st, { ok: true, error: null, lastFetched: new Date().toISOString(), title: feed.title || f.title, site: feed.link || '', newCount: n });
+    Object.assign(st, { ok: true, error: null, lastFetched: new Date().toISOString(), lastOk: new Date().toISOString(), title: f.title || feed.title || f.url, site: feed.link || '', newCount: n });
   } catch (e) {
     Object.assign(st, { ok: false, error: String(e.message || e).slice(0, 200), lastFetched: new Date().toISOString(), newCount: 0 });
   }
@@ -127,6 +143,14 @@ const keep = index.filter(i => ids.has(i.feedId) && Date.parse(i.date) >= cutoff
 const keepIds = new Set(keep.map(i => i.id));
 for (const file of await fs.readdir(ART)) if (!keepIds.has(file.replace(/\.json$/, ''))) await fs.rm(path.join(ART, file));
 for (const k of Object.keys(status.feeds)) if (!ids.has(k)) delete status.feeds[k];
+
+// Keresési szöveg a felületnek: cikkenként a tartalom első ~3000 karaktere
+const text = {};
+for (const i of keep) { try { const a = JSON.parse(await fs.readFile(path.join(ART, i.id + '.json'), 'utf8')); text[i.id] = textOf(a.html).slice(0, 3000); } catch {} }
+await fs.writeFile(path.join(DATA, 'text.json'), JSON.stringify(text));
+// A felület ebből olvassa a mappákat, forrásokat, szabályokat (a táblázat linkje nem kerül bele)
+const pub = { feeds: cfg.feeds.map(f => ({ ...f, title: f.title || status.feeds[f.id]?.title || f.url })), rules: cfg.rules, settings: cfg.settings, source: cfg.source, error: cfg.error || null, loadedAt: cfg.loadedAt };
+await fs.writeFile(path.join(DATA, 'config.json'), JSON.stringify(pub, null, 1));
 
 status.lastRefresh = new Date().toISOString();
 status.newLast = fresh.length;
