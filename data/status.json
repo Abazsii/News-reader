@@ -1,10 +1,10 @@
 {
  "feeds": {
   "telex": {
-   "ok": true,
-   "error": null,
-   "lastFetched": "2026-12-28T21:06:21.311Z",
-   "newCount": 3,
+   "ok": false,
+   "error": "HTTP 403",
+   "lastFetched": "2026-12-28T21:47:51.987Z",
+   "newCount": 0,
    "title": "Telex",
    "site": "https://telex.hu/rss",
    "lastOk": "2026-12-28T21:06:21.311Z"
@@ -12,22 +12,22 @@
   "hvg": {
    "ok": true,
    "error": null,
-   "lastFetched": "2026-12-28T21:06:21.298Z",
+   "lastFetched": "2026-12-28T21:47:47.469Z",
    "title": "HVG",
    "site": "https://hvg.hu",
-   "newCount": 0,
-   "lastOk": "2026-12-28T21:06:21.298Z"
+   "newCount": 1,
+   "lastOk": "2026-12-28T21:47:47.469Z"
   },
   "hn": {
    "ok": true,
    "error": null,
-   "lastFetched": "2026-12-28T21:06:21.544Z",
+   "lastFetched": "2026-12-28T21:47:47.596Z",
    "title": "Hacker News",
    "site": "https://news.ycombinator.com/",
-   "newCount": 9,
-   "lastOk": "2026-12-28T21:06:21.544Z"
+   "newCount": 0,
+   "lastOk": "2026-12-28T21:47:47.596Z"
   }
  },
- "lastRefresh": "2026-12-28T21:06:23.821Z",
- "newLast": 12
+ "lastRefresh": "2026-12-28T21:47:52.638Z",
+ "newLast": 1
 }
