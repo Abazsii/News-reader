@@ -1,0 +1,1 @@
+{"id":"i-b261d60ae7cd","html":"<p>from sympy import nextprime</p><p>print(nextprime(2017))</p>\n<hr />\n<p>Comments URL: <a href=\"https://news.ycombinator.com/item?id=51130763\">https://news.ycombinator.com/item?id=51130763</a></p>\n<p>Points: 5</p>\n<p># Comments: 2</p>","full":false}
