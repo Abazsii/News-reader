@@ -1,28 +1,20 @@
-// Feedek letöltése, új cikkek mentése (teljes szöveggel, ahol lehet), régi cikkek takarítása.
-// Kimenet: data/index.json (cikklista), data/a/<id>.json (cikk tartalma), data/status.json (feedek állapota)
-import fs from 'node:fs/promises';
-import path from 'node:path';
+// Feedek letöltése a Supabase-ben nyilvántartott, legalább egy feliratkozóval bíró feedekről.
+// Új cikkek mentése (ahol lehet, teljes szöveggel), feedállapot frissítése, régi cikkek takarítása.
+// Környezet: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (GitHub Secret)
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import Parser from 'rss-parser';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import sanitizeHtml from 'sanitize-html';
-import { loadConfig } from './config.mjs';
+import { createClient } from '@supabase/supabase-js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DATA = path.join(ROOT, 'data');
-const ART = path.join(DATA, 'a');
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-const FULLTEXT_MIN = 1200;      // ennél rövidebb feed-tartalomnál megpróbáljuk letölteni a teljes cikket
-const MAX_FULLTEXT_PER_RUN = 60; // egy futásban legfeljebb ennyi cikkoldalt töltünk le
+const FULLTEXT_MIN = 1200;       // ennél rövidebb feed-tartalomnál megpróbáljuk letölteni a teljes cikket
+const MAX_FULLTEXT_PER_RUN = 80;  // egy futásban legfeljebb ennyi cikkoldalt töltünk le
 const vc = new VirtualConsole();
-
-const readJson = async (p, d) => { try { return JSON.parse(await fs.readFile(p, 'utf8')); } catch { return d; } };
 const idOf = link => 'i-' + crypto.createHash('sha1').update(link).digest('hex').slice(0, 12);
 const textOf = html => sanitizeHtml(html || '', { allowedTags: [], allowedAttributes: {} }).replace(/\s+/g, ' ').trim();
 const decode = s => new JSDOM('<!doctype html><p></p>', { virtualConsole: vc }).window.document.createRange().createContextualFragment(s || '').textContent;
-
 const HEADERS = { 'User-Agent': UA, 'Accept': 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5', 'Accept-Language': 'hu-HU,hu;q=0.9,en;q=0.8', 'Cache-Control': 'no-cache' };
 async function fetchText(url, ms = 20000) {
   const r = await fetch(url, { headers: HEADERS, redirect: 'follow', signal: AbortSignal.timeout(ms) });
@@ -86,74 +78,63 @@ async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ len
 
 const parser = new Parser({ customFields: { item: [['content:encoded', 'contentEncoded'], ['media:content', 'media', { keepArray: true }], ['media:thumbnail', 'thumb'], ['dc:creator', 'creator']] } });
 
-const cfg = await loadConfig(ROOT, fetchBuf);
-const set = cfg.settings;
-console.log(`Beállítások forrása: ${cfg.source}, ${cfg.feeds.length} feed, ${cfg.rules.length} szabály`);
-await fs.mkdir(ART, { recursive: true });
-let index = await readJson(path.join(DATA, 'index.json'), []);
-const status = await readJson(path.join(DATA, 'status.json'), { feeds: {} });
-const known = new Set(index.map(i => i.id));
-const fresh = [];
-let budget = MAX_FULLTEXT_PER_RUN;
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) { console.error('Hiányzik a SUPABASE_URL vagy a SUPABASE_SERVICE_ROLE_KEY.'); process.exit(1); }
+const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const must = ({ data, error }, what) => { if (error) throw new Error(`${what}: ${error.message}`); return data; };
 
-await pool(cfg.feeds, 4, async f => {
-  const st = status.feeds[f.id] || {};
+const st = must(await db.from('app_state').select('value').eq('key', 'settings').maybeSingle(), 'beállítások');
+const set = { keepDays: 14, maxPerFeed: 200, fullText: true, ...(st?.value || {}) };
+const subs = must(await db.from('subscriptions').select('feed_id'), 'feliratkozások');
+const wanted = [...new Set(subs.map(s => s.feed_id))];
+const feeds = wanted.length ? must(await db.from('feeds').select('*').in('id', wanted), 'feedek') : [];
+console.log(`${feeds.length} feed letöltése…`);
+
+let budget = MAX_FULLTEXT_PER_RUN, total = 0;
+const report = [];
+await pool(feeds, 4, async f => {
+  const now = new Date().toISOString();
   try {
-    let { text, url } = await fetchFeed(st.feedUrl || f.url);
+    let { text, url } = await fetchFeed(f.url);
     if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(text.slice(0, 2000))) {
       const alt = await discover(text, url);
       if (!alt) throw new Error('Nem találtam RSS/Atom feedet ezen a címen');
-      ({ text, url } = await fetchText(alt)); st.feedUrl = alt;
+      ({ text, url } = await fetchText(alt));
     }
     const feed = await parser.parseString(text);
-    let n = 0;
-    for (const it of feed.items || []) {
-      const link = it.link || it.guid; if (!link) continue;
-      const id = idOf(link); if (known.has(id)) continue; known.add(id);
-      const raw = it.contentEncoded || it.content || it.summary || '';
-      const date = new Date(it.isoDate || it.pubDate || Date.now());
-      fresh.push({ f, it, id, link, raw, date: isNaN(date) ? new Date() : date });
-      n++;
+    const items = (feed.items || []).map(it => ({ it, link: it.link || it.guid })).filter(x => x.link).slice(0, set.maxPerFeed);
+    const ids = items.map(x => idOf(x.link));
+    const have = new Set();
+    for (let i = 0; i < ids.length; i += 200) {
+      must(await db.from('articles').select('id').in('id', ids.slice(i, i + 200)), 'meglévő cikkek').forEach(r => have.add(r.id));
     }
-    Object.assign(st, { ok: true, error: null, lastFetched: new Date().toISOString(), lastOk: new Date().toISOString(), title: f.title || feed.title || f.url, site: feed.link || '', newCount: n });
+    const rows = [];
+    for (const x of items) {
+      const id = idOf(x.link); if (have.has(id) || rows.some(r => r.id === id)) continue;
+      const raw = x.it.contentEncoded || x.it.content || x.it.summary || '';
+      let html = clean(raw, x.link), image = firstImage(x.it, raw), full = false;
+      if (set.fullText && textOf(html).length < FULLTEXT_MIN && budget > 0) {
+        budget--;
+        try { const r = await fullText(x.link); if (r && textOf(r.html).length > textOf(html).length) { html = r.html; full = true; image ||= r.image; } } catch { /* fizetős vagy tiltó oldal: marad a feed szövege */ }
+      }
+      const d = new Date(x.it.isoDate || x.it.pubDate || Date.now());
+      rows.push({
+        id, feed_id: f.id, title: decode(x.it.title || '(cím nélkül)').trim().slice(0, 500), link: x.link,
+        published_at: (isNaN(d) ? new Date() : d > new Date() ? new Date() : d).toISOString(),
+        author: String(x.it.creator || x.it.author || '').slice(0, 120), summary: textOf(raw || html).slice(0, 300),
+        image: image.startsWith('https://') ? image : null, content: html, full_text: full, search: textOf(html).slice(0, 4000)
+      });
+    }
+    for (let i = 0; i < rows.length; i += 50) must(await db.from('articles').upsert(rows.slice(i, i + 50), { onConflict: 'id', ignoreDuplicates: true }), 'cikkek mentése');
+    must(await db.from('feeds').update({ title: f.title || decode(feed.title || '') || f.url, site: feed.link || f.site, last_fetched: now, last_ok: now, error: null }).eq('id', f.id), 'feed frissítése');
+    total += rows.length; report.push(`${f.title || f.url}: +${rows.length}`);
   } catch (e) {
-    Object.assign(st, { ok: false, error: String(e.message || e).slice(0, 200), lastFetched: new Date().toISOString(), newCount: 0 });
+    const msg = String(e.message || e).slice(0, 200);
+    await db.from('feeds').update({ last_fetched: now, error: msg }).eq('id', f.id);
+    report.push(`${f.title || f.url}: HIBA ${msg}`);
   }
-  status.feeds[f.id] = st;
 });
 
-await pool(fresh, 4, async x => {
-  let html = clean(x.raw, x.link), image = firstImage(x.it, x.raw), full = false;
-  const wantFull = (x.f.fullText ?? set.fullText) && textOf(html).length < FULLTEXT_MIN && budget > 0;
-  if (wantFull) {
-    budget--;
-    try { const r = await fullText(x.link); if (r && textOf(r.html).length > textOf(html).length) { html = r.html; full = true; image ||= r.image; } } catch { /* fizetős vagy tiltó oldal: marad a feed szövege */ }
-  }
-  const summary = textOf(x.raw || html).slice(0, 300);
-  await fs.writeFile(path.join(ART, x.id + '.json'), JSON.stringify({ id: x.id, html, full }));
-  index.push({ id: x.id, feedId: x.f.id, title: decode(x.it.title || '(cím nélkül)').trim(), link: x.link, date: x.date.toISOString(), author: (x.it.creator || x.it.author || '').toString().slice(0, 120), summary, image: image.startsWith('https://') ? image : '', full });
-});
-
-// Takarítás: törölt feedek, keepDays-nél régebbi, feedenként maxPerFeed fölötti cikkek
-const ids = new Set(cfg.feeds.map(f => f.id));
-const cutoff = Date.now() - set.keepDays * 864e5;
-index.sort((a, b) => b.date.localeCompare(a.date));
-const per = {};
-const keep = index.filter(i => ids.has(i.feedId) && Date.parse(i.date) >= cutoff && (per[i.feedId] = (per[i.feedId] || 0) + 1) <= set.maxPerFeed);
-const keepIds = new Set(keep.map(i => i.id));
-for (const file of await fs.readdir(ART)) if (!keepIds.has(file.replace(/\.json$/, ''))) await fs.rm(path.join(ART, file));
-for (const k of Object.keys(status.feeds)) if (!ids.has(k)) delete status.feeds[k];
-
-// Keresési szöveg a felületnek: cikkenként a tartalom első ~3000 karaktere
-const text = {};
-for (const i of keep) { try { const a = JSON.parse(await fs.readFile(path.join(ART, i.id + '.json'), 'utf8')); text[i.id] = textOf(a.html).slice(0, 3000); } catch {} }
-await fs.writeFile(path.join(DATA, 'text.json'), JSON.stringify(text));
-// A felület ebből olvassa a mappákat, forrásokat, szabályokat (a táblázat linkje nem kerül bele)
-const pub = { feeds: cfg.feeds.map(f => ({ ...f, title: f.title || status.feeds[f.id]?.title || f.url })), rules: cfg.rules, settings: cfg.settings, source: cfg.source, error: cfg.error || null, loadedAt: cfg.loadedAt };
-await fs.writeFile(path.join(DATA, 'config.json'), JSON.stringify(pub, null, 1));
-
-status.lastRefresh = new Date().toISOString();
-status.newLast = fresh.length;
-await fs.writeFile(path.join(DATA, 'index.json'), JSON.stringify(keep));
-await fs.writeFile(path.join(DATA, 'status.json'), JSON.stringify(status, null, 1));
-console.log(`Új cikkek: ${fresh.length}, összesen: ${keep.length}. ` + Object.entries(status.feeds).map(([k, v]) => `${k}: ${v.ok ? '+' + v.newCount : 'HIBA ' + v.error}`).join(' | '));
+const pruned = must(await db.rpc('prune_articles', { keep_days: set.keepDays }), 'takarítás');
+must(await db.from('app_state').upsert({ key: 'last_refresh', value: { at: new Date().toISOString(), new: total, pruned }, updated_at: new Date().toISOString() }), 'állapot');
+console.log(`Új cikkek: ${total}, törölt régi: ${pruned}. ` + report.join(' | '));

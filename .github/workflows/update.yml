@@ -1,22 +1,18 @@
 name: Feedek frissítése
 
+# A Supabase ütemezője 15 percenként indítja (workflow_dispatch). A GitHub saját ütemezése csak tartalék.
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       report_now:
-        description: "Napi riport elküldése most (időponttól függetlenül)"
+        description: "Napi riport elküldése most mindenkinek (időponttól függetlenül)"
         type: boolean
         default: false
-  push:
-    branches: [main]
-    paths: ["feeds.json", "web/**", "scripts/**", ".github/workflows/**", "data/digests.json"]
+  schedule:
+    - cron: "23 * * * *"
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: feed-update
@@ -26,55 +22,21 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      SUPABASE_URL: https://vzwpsjyicynufpuesntw.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-
       - run: npm ci --no-audit --no-fund
-
       - name: Feedek letöltése
-        env:
-          SHEET_URL: ${{ secrets.SHEET_URL }}
         run: node scripts/update.mjs
-
       - name: Napi riport (ha esedékes)
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          REPORT_TO: ${{ secrets.REPORT_TO }}
           REPORT_FORCE: ${{ github.event.inputs.report_now }}
         run: node scripts/report.mjs
-
-      - name: Adatok mentése a repóba
-        run: |
-          git config user.name "news-reader-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A data
-          if git diff --cached --quiet; then
-            echo "Nincs változás."
-          else
-            git commit -q -m "Feedek frissítve $(date -u +%Y-%m-%dT%H:%MZ)"
-            for i in 1 2 3; do
-              git pull -q --rebase -X theirs origin main && git push -q && break
-              sleep 5
-            done
-          fi
-
-      - name: Oldal összeállítása
-        run: node scripts/build.mjs
-
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-      - id: deploy
-        uses: actions/deploy-pages@v4

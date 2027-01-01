@@ -110,9 +110,33 @@ pre.snip{background:var(--side);border-radius:10px;padding:10px 12px;font-size:1
 @media(max-width:900px){.app{grid-template-columns:220px minmax(0,1fr)}.reader{position:fixed;inset:56px 0 0 0;background:var(--bg);transform:translateX(100%);transition:transform .22s;z-index:5}.app.open .reader{transform:none}#back{display:inline-flex}}
 @media(max-width:600px){.app{grid-template-columns:minmax(0,1fr)}aside{position:fixed;inset:56px 25% 0 0;z-index:6;transform:translateX(-102%);transition:transform .22s;box-shadow:4px 0 20px rgb(0 0 0/.2)}.app.side aside{transform:none}#menu{display:inline-flex;border:1px solid var(--line)}.status,.seg,.refbtn span{display:none}.brand span{display:none}.item .th{width:64px;height:48px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.login[hidden]{display:none}
+.login{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:30;padding:20px}
+.login .box{width:min(420px,100%)}.login h1{font-size:34px;margin:0 0 8px;line-height:1.05}.login p{color:var(--mute)}
+.login input{width:100%;height:48px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--side);font-size:16px;margin:14px 0 10px}
+.login button{width:100%;height:48px;border-radius:12px;background:var(--g);color:#fff;font-weight:600;font-size:16px}
+.login .msg{min-height:22px;font-size:14px;color:var(--gi)}
+.src-add{display:flex;gap:8px}.src-add input{flex:1}.src-add button{background:var(--g);color:#fff;font-weight:600;white-space:nowrap}
+.cand{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:grid;gap:6px}
+.cand b{font-size:15px}.cand small{color:var(--mute);font-size:12px;overflow-wrap:anywhere}.cand ul{margin:0;padding-left:18px;font-size:13px;color:var(--mute)}
+.cand .row{margin-top:2px;justify-content:flex-start;align-items:center}.cand .row input{height:38px!important;max-width:220px}
+.fe{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px;align-items:center;margin:6px 0}
+.fe input{height:40px!important;font-size:15px!important}.fe button{border:1px solid var(--line);font-size:13px;white-space:nowrap}.fe button.arm{background:#d64545;color:#fff;border-color:#d64545}
+.fe .err{grid-column:1/-1;font-size:12px;color:#d64545;margin-top:-4px}
+.busy{opacity:.6;pointer-events:none}
 </style>
 </head>
 <body>
+<div class="login" id="login" hidden>
+  <form class="box" id="fLogin">
+    <div class="brand h" style="font-size:22px;margin-bottom:18px"><i></i><span>Hírolvasó</span></div>
+    <h1 class="h">Belépés</h1>
+    <p>Add meg az e-mail-címedet, és küldünk egy belépő linket. Jelszó nem kell.</p>
+    <input id="lEmail" type="email" required autocomplete="email" placeholder="nev@pelda.hu" aria-label="E-mail-cím">
+    <button type="submit" id="lBtn">Belépő link küldése</button>
+    <p class="msg" id="lMsg" role="status"></p>
+  </form>
+</div>
 <div class="app" id="app">
 <header>
   <button id="menu" aria-label="Menü">☰</button>
@@ -127,7 +151,7 @@ pre.snip{background:var(--side);border-radius:10px;padding:10px 12px;font-size:1
   <nav class="nav" id="views"></nav>
   <nav class="nav" id="feeds"></nav>
   <div class="tools">
-    <button class="pri" id="bAdd">+ Forrás / mappa</button>
+    <button class="pri" id="bSrc">Források és mappák</button>
     <button id="bRules">Szabályok</button>
     <button id="bOpml">OPML export</button>
   </div>
@@ -136,17 +160,22 @@ pre.snip{background:var(--side);border-radius:10px;padding:10px 12px;font-size:1
 <article class="reader" id="reader"></article>
 </div>
 
-<dialog id="dAdd"><form id="fAdd">
-  <h3 class="h">Új forrás vagy mappa</h3>
-  <p>A források és a mappák a <b>Google Táblázatod „Források” lapján</b> vannak: minden oszlop teteje egy mappa, alatta soronként egy forrás.</p>
-  <p class="note">Forrás formája: RSS-link (legjobb) vagy a weboldal címe. Saját névvel: <code>444 | https://444.hu/feed</code>. A változás a következő frissítéskor, kb. 15 percen belül jelenik meg.</p>
-  <label for="aSheet">A táblázatod linkje (csak ezen az eszközön tárolódik)</label><input id="aSheet" type="url" placeholder="https://docs.google.com/spreadsheets/d/…">
-  <div class="row"><button type="button" data-close>Bezárás</button><a class="pri" id="aOpen" target="_blank" rel="noopener">Táblázat megnyitása ↗</a></div>
+<dialog id="dSrc"><form id="fSrc">
+  <h3 class="h">Források és mappák</h3>
+  <label for="sQ">Új forrás: híroldal címe vagy RSS-link</label>
+  <div class="src-add"><input id="sQ" placeholder="pl. 444.hu, bbc.com, https://telex.hu/rss"><button type="submit" id="sFind">Keresés</button></div>
+  <p class="note" id="sMsg" role="status">Nem kell tudnod az RSS-címet: a program megkeresi a híroldal feedjeit, és megmutatja a legfrissebb cikkeiket.</p>
+  <div id="cands"></div>
+  <datalist id="folderList"></datalist>
+  <h4>A forrásaid</h4>
+  <p class="note">Név és mappa átírása: kattints bele, írd át, és lépj ki a mezőből. Új mappa: írj be egy új mappanevet.</p>
+  <div id="feedEdit"></div>
+  <div class="row"><button type="button" data-close>Kész</button></div>
 </form></dialog>
 
 <dialog id="dRules"><form id="fRule">
   <h3 class="h">Szabályok</h3>
-  <p class="note">Több kulcsszót vesszővel válassz el, a kis- és nagybetű és az ékezet nem számít. Az itt felvett szabályok azonnal érvényesek, de csak ebben a böngészőben. Ha minden eszközön és a napi riportban is kellenek, vedd fel őket a Google Táblázat „Szabályok” lapján (ott „közös” jelzéssel látszanak).</p>
+  <p class="note">Több kulcsszót vesszővel válassz el, a kis- és nagybetű és az ékezet nem számít. A szabályok a fiókodhoz tartoznak: minden eszközödön és a napi riportban is érvényesek.</p>
   <label for="rKw">Kulcsszavak</label><input id="rKw" required placeholder="pl. mesterséges intelligencia, AI">
   <div class="grid2">
     <div><label for="rMatch">Feltétel</label><select id="rMatch"><option value="any">Bármelyik szó szerepel</option><option value="all">Mindegyik szó szerepel</option><option value="none">Egyik szó sem szerepel</option></select></div>
@@ -162,25 +191,31 @@ pre.snip{background:var(--side);border-radius:10px;padding:10px 12px;font-size:1
 
 <dialog id="dSet"><form id="fSet">
   <h3 class="h">Beállítások</h3>
-  <h4>Megjelenés</h4>
+  <p class="note" id="setWho"></p>
+  <h4>Napi riport e-mailben</h4>
+  <label class="chk"><input type="checkbox" id="pOn"> Kérek napi riportot az előző 24 óra híreiről</label>
   <div class="grid2">
-    <div><label for="sDef">Kezdő nézet</label><select id="sDef" data-set="defaultView"><option value="unread">Olvasatlan</option><option value="all">Minden cikk</option><option value="starred">Csillagozott</option><option value="later">Később olvasom</option><option value="hl">Kiemelt</option></select></div>
+    <div><label for="pHour">Időpont (budapesti idő)</label><select id="pHour"></select></div>
+    <div><label for="pMail">Címzett</label><input id="pMail" type="email"></div>
+  </div>
+  <h4>Megjelenés (ezen az eszközön)</h4>
+  <div class="grid2">
+    <div><label for="sDef">Kezdő nézet</label><select id="sDef" data-set="defaultView"><option value="unread">Olvasatlan</option><option value="all">Minden cikk</option><option value="starred">Csillagozott</option><option value="later">Később olvasom</option><option value="hl">Kulcsszavas</option></select></div>
     <div><label for="sSort">Rendezés</label><select id="sSort" data-set="sort"><option value="new">Legújabb elöl</option><option value="old">Legrégebbi elöl</option></select></div>
   </div>
   <label class="chk"><input type="checkbox" data-set="showSummary"> Összefoglaló a cikklistában</label>
   <label class="chk"><input type="checkbox" data-set="showImages"> Képek a cikklistában</label>
   <label class="chk"><input type="checkbox" data-set="dense"> Tömör lista</label>
-  <h4>Olvasás</h4>
   <label class="chk"><input type="checkbox" data-set="markOnOpen"> Megnyitáskor olvasottnak jelöl</label>
   <label class="chk"><input type="checkbox" data-set="searchAll"> A keresés minden cikkben keressen (nem csak az aktuális nézetben)</label>
   <label class="chk"><input type="checkbox" data-set="notifyNew"> Jelzés, ha új cikkek érkeznek</label>
-  <h4>Frissítés és megőrzés</h4>
-  <p class="note" id="setInfo"></p>
-  <h4>Adatok ezen az eszközön</h4>
-  <p class="note">Az olvasott, csillagozott és később olvasandó jelölések ebben a böngészőben tárolódnak. Másik eszközre exporttal vihetők át.</p>
-  <div class="row" style="justify-content:flex-start"><button type="button" id="bExp">Jelölések másolása</button><button type="button" id="bImp">Jelölések betöltése</button></div>
-  <textarea id="impBox" hidden placeholder="Illeszd be ide a másik eszközről kimásolt jelöléseket, majd nyomd meg újra a Betöltés gombot."></textarea>
-  <div class="row"><button type="button" data-close>Kész</button></div>
+  <div id="adminBox" hidden>
+    <h4>Felhasználók (admin)</h4>
+    <p class="note">Akit felveszel, az a saját e-mail-címével léphet be ezen az oldalon. Induláskor megkapja az alap forráscsomagot, amit aztán a sajátjára alakíthat.</p>
+    <div class="src-add"><input id="mEmail" type="email" placeholder="uj.felhasznalo@pelda.hu"><button type="button" id="mAdd">Meghívás</button></div>
+    <ul class="rl" id="memList"></ul>
+  </div>
+  <div class="row"><button type="button" id="bOut">Kijelentkezés</button><button type="button" class="pri" data-close>Kész</button></div>
 </form></dialog>
 
 <dialog id="dOpml">
@@ -194,15 +229,17 @@ pre.snip{background:var(--side);border-radius:10px;padding:10px 12px;font-size:1
   <h3 class="h">Frissítés</h3>
   <p id="refInfo"></p>
   <ul class="fl" id="refList"></ul>
-  <p class="note">A GitHub 15 percenként automatikusan letölti a feedeket, és ez az oldal 2 percenként magától betölti az újdonságokat. Ha nem akarsz várni, indíts most egy letöltést a GitHubon (Run workflow); 1–2 perc múlva itt lesznek az új cikkek.</p>
-  <div class="row"><button type="button" data-close>Bezárás</button><button type="button" id="bReload">Adatok újratöltése</button><a class="pri" id="bRun" target="_blank" rel="noopener">Letöltés indítása a GitHubon ↗</a></div>
+  <p class="note">A feedek 15 percenként automatikusan frissülnek, és ez az oldal 2 percenként magától betölti az újdonságokat. Ha nem akarsz várni, indíts most egy letöltést: 1–2 perc múlva itt lesznek az új cikkek.</p>
+  <div class="row"><button type="button" data-close>Bezárás</button><button type="button" class="pri" id="bRun">Letöltés indítása most</button></div>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script>
 {
-const REPO='Abazsii/News-reader',BRANCH='main';
+const SB_URL='https://vzwpsjyicynufpuesntw.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ6d3BzanlpY3ludWZwdWVzbnR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg4MDc2NjgsImV4cCI6MjExNDM4MzY2OH0.kxtQUWwi3RBkyrsDwjmml944fODCkr_eAiNj4WJP82Y'; // nyilvános kulcs: önmagában semmihez nem ad hozzáférést
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safe=u=>typeof u==='string'&&/^https?:\/\//.test(u)?u:null;
@@ -210,162 +247,210 @@ const img=u=>typeof u==='string'&&u.startsWith('https://')?u:null;
 const DEF={defaultView:'unread',sort:'new',showSummary:true,showImages:true,dense:false,markOnOpen:true,notifyNew:true,searchAll:true};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('nr-'+k));return v??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem('nr-'+k,JSON.stringify(v))}catch(e){}};
-const S={text:null,sheet:load('sheet',''),cfg:{feeds:[],rules:[],settings:{}},items:[],status:{feeds:{}},digests:[],art:{},
-  st:load('state',{read:{},star:{},later:{}}),lrules:load('rules',[]),set:{...DEF,...load('set',{})},
-  lay:load('lay','list'),view:null,feed:null,folder:null,sel:null,q:''};
+const S={user:null,admin:false,profile:null,subs:[],rules:[],items:[],marks:{},art:{},status:{},members:[],hits:null,
+  set:{...DEF,...load('set',{})},lay:load('lay','list'),view:null,feed:null,folder:null,sel:null,q:''};
 S.view=load('view',null)||S.set.defaultView;
-const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),3000)};
 const rel=d=>{const t=Date.parse(d);if(!t)return'';const m=Math.round((Date.now()-t)/6e4);if(m<1)return'most';if(m<60)return m+' perce';const h=Math.round(m/60);if(h<24)return h+' órája';const n=Math.round(h/24);return n<8?n+' napja':new Date(t).toLocaleDateString('hu-HU',{month:'short',day:'numeric'})};
 const full=d=>{const t=Date.parse(d);return t?new Date(t).toLocaleString('hu-HU',{dateStyle:'long',timeStyle:'short'}):''};
-const feedOf=id=>S.cfg.feeds.find(f=>f.id===id);
-const fTitle=f=>f?.title||S.status.feeds[f?.id]?.title||f?.url||'';
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const keys=r=>String(r.keyword||'').split(',').map(k=>norm(k).trim()).filter(Boolean);
-const allRules=()=>[...(S.cfg.rules||[]).map(r=>({...r,shared:true})),...S.lrules];
-function ruleHit(r,i){if(r.feedId&&r.feedId!==i.feedId)return null;if(r.folder&&norm(r.folder)!==norm(feedOf(i.feedId)?.folder||'Egyéb'))return null;
+if(!window.supabase){document.getElementById('list').innerHTML='<div class="empty"><b>Nem sikerült betölteni az oldalt</b>Frissítsd az oldalt, vagy próbáld később.</div>';throw new Error('supabase-js hiányzik')}
+const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const subOf=fid=>S.subs.find(s=>s.feed_id===fid);
+const folderOf=fid=>subOf(fid)?.folder||'Egyéb';
+const fTitle=fid=>{const s=subOf(fid);return s?.title||s?.feeds?.title||s?.feeds?.url||''};
+function ruleHit(r,i){if(r.feed_id&&r.feed_id!==i.feed_id)return null;if(r.folder&&norm(r.folder)!==norm(folderOf(i.feed_id)))return null;
   const t=norm(r.field==='title'?i.title:r.field==='author'?i.author:i.title+' '+(i.summary||''));const raw=String(r.keyword||'').split(',').map(k=>k.trim()).filter(Boolean);if(!raw.length)return null;const has=k=>t.includes(norm(k));const m=r.match||'any';
   if(m==='all')return raw.every(has)?raw.join(' + '):null;if(m==='none')return raw.some(has)?null:'nincs: '+raw.join(', ');return raw.find(has)||null}
 function decorate(){
-  const ids=new Set(S.cfg.feeds.map(f=>f.id)),R=allRules();
-  S.all=S.items.filter(i=>ids.has(i.feedId)).map(i=>{const o={...i,read:!!S.st.read[i.id],starred:!!S.st.star[i.id],later:!!S.st.later[i.id],muted:false,hl:null,tags:[]};
-    for(const r of R){const k=ruleHit(r,i);if(k===null)continue;if(r.type==='mute'){o.muted=true;continue}if(!o.tags.some(t=>t.k===k))o.tags.push({k,type:r.type});if(r.type==='highlight'){if(!o.hl)o.hl=k}else if(r.type==='star')o.starred=true;else if(r.type==='later')o.later=true;else if(r.type==='read')o.read=true}
+  const ids=new Set(S.subs.map(s=>s.feed_id));
+  S.all=S.items.filter(i=>ids.has(i.feed_id)).map(i=>{const mk=S.marks[i.id]||{};const o={...i,read:!!mk.is_read,starred:!!mk.starred,later:!!mk.later,muted:false,hl:null,tags:[]};
+    for(const r of S.rules){const k=ruleHit(r,i);if(k===null)continue;if(r.action==='mute'){o.muted=true;continue}if(!o.tags.some(t=>t.k===k))o.tags.push({k,type:r.action});if(r.action==='highlight'){if(!o.hl)o.hl=k}else if(r.action==='star')o.starred=true;else if(r.action==='later')o.later=true;else if(r.action==='read')o.read=true}
     return o});
-  const d=S.set.sort==='old'?1:-1;S.all.sort((a,b)=>d*((Date.parse(a.date)||0)-(Date.parse(b.date)||0)));
+  const d=S.set.sort==='old'?1:-1;S.all.sort((a,b)=>d*((Date.parse(a.published_at)||0)-(Date.parse(b.published_at)||0)));
   S.vis=S.all.filter(i=>!i.muted);
 }
 function filtered(){
   let a=S.vis;const q=norm(S.q).trim(),wide=q&&S.set.searchAll;
-  if(!wide){if(S.feed)a=a.filter(i=>i.feedId===S.feed);else if(S.folder)a=a.filter(i=>(feedOf(i.feedId)?.folder||'Egyéb')===S.folder);
+  if(!wide){if(S.feed)a=a.filter(i=>i.feed_id===S.feed);else if(S.folder)a=a.filter(i=>folderOf(i.feed_id)===S.folder);
     if(S.view==='unread')a=a.filter(i=>!i.read);if(S.view==='starred')a=a.filter(i=>i.starred);if(S.view==='later')a=a.filter(i=>i.later);if(S.view==='hl')a=a.filter(i=>i.tags.length)}
-  if(q){const ws=q.split(/\s+/).filter(Boolean);a=a.filter(i=>{const h=norm(i.title+' '+(i.summary||'')+' '+(i.author||'')+' '+(fTitle(feedOf(i.feedId))||'')+' '+(S.text?.[i.id]||''));return ws.every(w=>h.includes(w))})}
+  if(q){const ws=q.split(/\s+/).filter(Boolean);a=a.filter(i=>S.hits?.has(i.id)||ws.every(w=>norm(i.title+' '+(i.summary||'')+' '+(i.author||'')+' '+fTitle(i.feed_id)).includes(w)))}
   return a;
 }
+function groups(){const g={};[...S.subs].sort((a,b)=>a.position-b.position).forEach(s=>(g[s.folder||'Egyéb']??=[]).push(s));return g}
 function renderSide(){
   const c=f=>S.vis.filter(f).length;
   const V=[['unread','Olvasatlan',c(i=>!i.read)],['all','Minden cikk',S.vis.length],['starred','Csillagozott',c(i=>i.starred)],['later','Később olvasom',c(i=>i.later)],['hl','Kulcsszavas',c(i=>i.tags.length)]];
-  if(S.digests.length)V.push(['digest','Összefoglalók',S.digests.length]);
   const top=!S.feed&&!S.folder;
   $('#views').innerHTML=V.map(([k,l,n])=>`<button data-view="${k}" aria-current="${top&&S.view===k}">${l}<span class="n">${n||''}</span></button>`).join('');
-  const groups={};S.cfg.feeds.forEach(f=>(groups[f.folder||'Egyéb']??=[]).push(f));
-  $('#feeds').innerHTML=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'hu')).map(g=>{
-    const un=S.vis.filter(i=>!i.read&&(feedOf(i.feedId)?.folder||'Egyéb')===g).length;
+  const G=groups();
+  $('#feeds').innerHTML=Object.keys(G).map(g=>{
+    const un=S.vis.filter(i=>!i.read&&folderOf(i.feed_id)===g).length;
     return `<div class="fold">${esc(g)}</div><button data-folder="${esc(g)}" aria-current="${S.folder===g&&!S.feed}">Teljes mappa<span class="n">${un||''}</span></button>`+
-    groups[g].map(f=>{const n=S.vis.filter(i=>i.feedId===f.id&&!i.read).length,st=S.status.feeds[f.id];const cls=!st?'pend':st.ok?'':'err';
-      return `<button data-feed="${esc(f.id)}" aria-current="${S.feed===f.id}" title="${esc(st?.error?'Hiba: '+st.error:f.url)}"><span class="dot ${cls}"></span><span class="ftitle">${esc(fTitle(f))}</span><span class="n">${n||''}</span></button>`}).join('')}).join('');
+    G[g].map(s=>{const f=s.feeds||{},n=S.vis.filter(i=>i.feed_id===s.feed_id&&!i.read).length;const cls=!f.last_fetched?'pend':f.error?'err':'';
+      return `<button data-feed="${esc(s.feed_id)}" aria-current="${S.feed===s.feed_id}" title="${esc(f.error?'Hiba: '+f.error:!f.last_fetched?'Még nem töltődött le':f.url)}"><span class="dot ${cls}"></span><span class="ftitle">${esc(fTitle(s.feed_id))}</span><span class="n">${n||''}</span></button>`}).join('')}).join('');
+  $('#folderList').innerHTML=Object.keys(G).map(g=>`<option value="${esc(g)}">`).join('');
 }
-const VT={unread:'Olvasatlan',all:'Minden cikk',starred:'Csillagozott',later:'Később olvasom',hl:'Kulcsszavas',digest:'Összefoglalók'};
+const VT={unread:'Olvasatlan',all:'Minden cikk',starred:'Csillagozott',later:'Később olvasom',hl:'Kulcsszavas'};
 function hlTitle(i){const t=esc(i.title);if(!i.hl)return t;const k=esc(i.hl).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return t.replace(new RegExp('('+k+')','i'),'<mark>$1</mark>')}
 function renderList(){
   const L=$('#list');L.classList.toggle('dense',!!S.set.dense);L.classList.toggle('nosum',!S.set.showSummary);
-  if(!S.feed&&!S.folder&&S.view==='digest'){L.innerHTML=`<div class="lhead"><h1 class="h">Összefoglalók</h1></div>`+S.digests.map(d=>`<button class="item" data-dig="${esc(d.id)}" aria-current="${S.sel==='d:'+d.id}"><span><span class="t">${esc(d.title)}</span><span class="m">${rel(d.createdAt)}</span><span class="s">${esc(String(d.body||'').slice(0,200))}</span></span></button>`).join('');return}
   const a=filtered(),hid=S.all.length-S.vis.length,un=a.filter(i=>!i.read).length;
   const qq=S.q.trim(),wide=qq&&S.set.searchAll;
-  let h=`<div class="lhead"><h1 class="h">${wide?'Keresés':esc(S.feed?fTitle(feedOf(S.feed)):S.folder||VT[S.view])}</h1><small>${a.length} cikk${hid?` · ${hid} némítva`:''}</small>${un&&!wide?`<button id="bAll" class="badge" style="min-height:30px">Mind olvasott</button>`:''}</div>`;
-  if(qq)h+=`<div class="srch">„${esc(qq)}” – ${a.length} találat ${wide?'az összes cikk között':'ebben a nézetben'}${S.text?'':' (a teljes szövegek még töltődnek…)'}</div>`;
-  if(!S.cfg.feeds.length)h+=`<div class="empty"><b>Még nincs feed</b>Vedd fel őket a Google Táblázatod „Források” lapján, vagy kérd Claude-ot a chatben.</div>`;
+  let h=`<div class="lhead"><h1 class="h">${wide?'Keresés':esc(S.feed?fTitle(S.feed):S.folder||VT[S.view])}</h1><small>${a.length} cikk${hid?` · ${hid} némítva`:''}</small>${un&&!wide?`<button id="bAll" class="badge" style="min-height:30px">Mind olvasott</button>`:''}</div>`;
+  if(qq)h+=`<div class="srch">„${esc(qq)}” – ${a.length} találat ${wide?'az összes cikked között':'ebben a nézetben'}${S.searching?' (a teljes szövegben is keresek…)':''}</div>`;
+  if(!S.subs.length)h+=`<div class="empty"><b>Még nincs forrásod</b>Nyisd meg a „Források és mappák” menüt, és írd be egy híroldal címét, pl. 444.hu.</div>`;
   else if(!S.items.length)h+=`<div class="empty"><b>Még nincsenek cikkek</b>Az első letöltés pár percen belül lefut. Ha sürgős, nyomd meg a Frissítés gombot.</div>`;
   else if(!a.length)h+=qq?`<div class="empty"><b>Nincs találat</b>${wide?'Próbálj rövidebb vagy más szót.':'Kapcsold be a Beállításokban, hogy a keresés minden cikkben keressen.'}</div>`:`<div class="empty"><b>${S.view==='unread'?'Mindent elolvastál':'Nincs cikk ebben a nézetben'}</b>${S.view==='unread'?'Az új cikkek automatikusan megjelennek itt.':S.view==='hl'?'Ha egy cikk illik valamelyik kulcsszavadra, itt jelenik meg, címkével.':'Próbálj másik nézetet.'}</div>`;
-  else{const showImg=S.set.showImages&&!S.set.dense;h+=`<div class="${S.lay==='cards'?'cards':''}">`+a.slice(0,500).map(i=>{const f=feedOf(i.feedId),th=showImg&&img(i.image);
-    return`<button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(f))}</span><span>${rel(i.date)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button>`}).join('')+'</div>'}
+  else{const showImg=S.set.showImages&&!S.set.dense;h+=`<div class="${S.lay==='cards'?'cards':''}">`+a.slice(0,500).map(i=>{const th=showImg&&img(i.image);
+    return`<button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(i.feed_id))}</span><span>${rel(i.published_at)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button>`}).join('')+'</div>'}
   L.innerHTML=h;
 }
 function clean(html){if(window.DOMPurify)return DOMPurify.sanitize(html,{ALLOWED_URI_REGEXP:/^https?:/i,ADD_ATTR:['target']});const d=document.createElement('div');d.textContent=html.replace(/<[^>]+>/g,' ');return d.innerHTML}
-async function loadArt(id){if(S.art[id])return S.art[id];try{const r=await fetch('data/a/'+encodeURIComponent(id)+'.json');if(!r.ok)throw 0;return S.art[id]=await r.json()}catch(e){return null}}
+async function loadArt(id){if(S.art[id])return S.art[id];const {data}=await sb.from('articles').select('content,full_text').eq('id',id).maybeSingle();return S.art[id]=data||{content:'',full_text:false}}
 function renderReader(){
   const R=$('#reader'),back='<button id="back">← Vissza</button>';
-  if(S.sel?.startsWith('d:')){const d=S.digests.find(x=>'d:'+x.id===S.sel);if(d){R.innerHTML=back+`<div class="src">Claude összefoglaló</div><h2 class="h title">${esc(d.title)}</h2><div class="meta">${full(d.createdAt)}</div><div class="body" style="white-space:pre-wrap">${esc(d.body)}</div>`;return}}
   const i=S.all?.find(x=>x.id===S.sel);
-  if(!i){const st=S.status;R.innerHTML=`<div class="empty"><b>Válassz egy cikket</b>Billentyűk: j / k léptetés, s csillag, m olvasott, l később, o megnyitás, / keresés.<p>${st.lastRefresh?'Utolsó letöltés: '+full(st.lastRefresh)+' ('+rel(st.lastRefresh)+').':''}</p></div>`;return}
-  const f=feedOf(i.feedId),link=safe(i.link),a=S.art[i.id];
+  if(!i){const st=S.status;R.innerHTML=`<div class="empty"><b>Válassz egy cikket</b>Billentyűk: j / k léptetés, s csillag, m olvasott, l később, o megnyitás, / keresés.<p>${st.at?'Utolsó letöltés: '+full(st.at)+' ('+rel(st.at)+').':''}</p></div>`;return}
+  const link=safe(i.link),a=S.art[i.id];
   let body;
   if(!a)body='<div class="skel"></div><div class="skel"></div><div class="skel" style="width:60%"></div>';
-  else{const html=clean(a.html||'');const txt=html.replace(/<[^>]+>/g,'').trim();body=html||`<p>${esc(i.summary)}</p>`;
-    if(!a.full&&txt.length<800)body+=`<div class="notebox">Ez a feed csak bevezetőt ad, és a teljes cikket nem sikerült letölteni (pl. fizetős vagy tiltó oldal). Az egészet az eredeti oldalon olvashatod.</div>`}
-  const hero=img(i.image)&&!(a?.html||'').includes('<img')?`<img class="hero" src="${esc(i.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
-  R.innerHTML=back+`<div class="src">${esc(fTitle(f))}${a?.full?' · <span class="badge">teljes cikk</span>':''}</div><h2 class="h title">${esc(i.title)}</h2>${i.tags.length?`<div class="tags" style="margin:-2px 0 10px">${i.tags.map(t=>`<span class="tag">${esc(t.k)}</span>`).join('')}</div>`:''}<div class="meta">${esc(i.author||'')}${i.author?' · ':''}${full(i.date)}</div>${hero}<div class="body">${body}</div>
-  <div class="acts">${link?`<a class="go" href="${esc(link)}" target="_blank" rel="noopener">Eredeti cikk ↗</a>`:''}<button data-act="star" aria-pressed="${i.starred}">★ Csillag</button><button data-act="later" aria-pressed="${i.later}">Később olvasom</button><button data-act="read" aria-pressed="${!i.read}">${i.read?'Olvasatlannak jelöl':'Olvasottnak jelöl'}</button></div>`;
+  else{const html=clean(a.content||'');const txt=html.replace(/<[^>]+>/g,'').trim();body=html||`<p>${esc(i.summary)}</p>`;
+    if(!a.full_text&&txt.length<800)body+=`<div class="notebox">Ez a feed csak bevezetőt ad, és a teljes cikket nem sikerült letölteni (pl. fizetős vagy tiltó oldal). Az egészet az eredeti oldalon olvashatod.</div>`}
+  const hero=img(i.image)&&!(a?.content||'').includes('<img')?`<img class="hero" src="${esc(i.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
+  R.innerHTML=back+`<div class="src">${esc(fTitle(i.feed_id))}${a?.full_text?' · <span class="badge">teljes cikk</span>':''}</div><h2 class="h title">${esc(i.title)}</h2>${i.tags.length?`<div class="tags" style="margin:-2px 0 10px">${i.tags.map(t=>`<span class="tag">${esc(t.k)}</span>`).join('')}</div>`:''}<div class="meta">${esc(i.author||'')}${i.author?' · ':''}${full(i.published_at)}</div>${hero}<div class="body">${body}</div>
+  <div class="acts">${link?`<a class="go" href="${esc(link)}" target="_blank" rel="noopener">Eredeti cikk ↗</a>`:''}<button data-act="starred" aria-pressed="${i.starred}">★ Csillag</button><button data-act="later" aria-pressed="${i.later}">Később olvasom</button><button data-act="is_read" aria-pressed="${!i.read}">${i.read?'Olvasatlannak jelöl':'Olvasottnak jelöl'}</button></div>`;
   R.querySelectorAll('.body a').forEach(x=>{x.target='_blank';x.rel='noopener'});R.querySelectorAll('.body img').forEach(x=>{x.loading='lazy';x.referrerPolicy='no-referrer';x.onerror=()=>x.remove()});
 }
-function renderStatus(){const st=S.status;$('#status').textContent=st.lastRefresh?'Frissítve '+rel(st.lastRefresh):'Még nem volt letöltés'}
+function renderStatus(){const st=S.status;$('#status').textContent=st.at?'Frissítve '+rel(st.at):'Még nem volt letöltés'}
 function render(){decorate();renderSide();renderList();renderReader();renderStatus();document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lay===S.lay))}
-function setFlag(map,id,v){if(v)S.st[map][id]=1;else delete S.st[map][id];save('state',S.st)}
-async function open(id){S.sel=id;$('#app').classList.add('open');if(S.set.markOnOpen)setFlag('read',id,true);render();$('#reader').scrollTop=0;document.querySelector(`[data-item="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
+// Jelölések mentése a fiókba
+async function setMark(ids,patch){
+  const rows=ids.map(id=>{const m={is_read:false,starred:false,later:false,...(S.marks[id]||{}),...patch};S.marks[id]=m;return{article_id:id,is_read:m.is_read,starred:m.starred,later:m.later,updated_at:new Date().toISOString()}});
+  for(let i=0;i<rows.length;i+=500){const {error}=await sb.from('marks').upsert(rows.slice(i,i+500),{onConflict:'user_id,article_id'});if(error){toast('Nem sikerült menteni a jelölést');console.error(error);return}}
+}
+async function open(id){S.sel=id;$('#app').classList.add('open');const m=S.marks[id];if(S.set.markOnOpen&&!m?.is_read)setMark([id],{is_read:true});render();$('#reader').scrollTop=0;document.querySelector(`[data-item="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
   if(!S.art[id]){await loadArt(id);if(S.sel===id)renderReader()}}
 function step(d){const a=filtered();if(!a.length)return;let k=a.findIndex(i=>i.id===S.sel);k=k<0?0:Math.max(0,Math.min(a.length-1,k+d));open(a[k].id)}
-function toggle(f){const i=S.all.find(x=>x.id===S.sel);if(!i)return;const map={star:'star',starred:'star',later:'later',read:'read'}[f];const cur=f==='star'||f==='starred'?i.starred:i[f];setFlag(map,i.id,!cur);render()}
+function toggle(f){const i=S.all.find(x=>x.id===S.sel);if(!i)return;const cur=f==='is_read'?i.read:i[f];setMark([i.id],{[f]:!cur});render()}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,a');if(!t)return;
   if(t.dataset.view){S.view=t.dataset.view;S.feed=S.folder=null;save('view',S.view);$('#app').classList.remove('side');render()}
-  else if(t.dataset.feed){S.feed=t.dataset.feed;S.folder=null;if(S.view==='digest')S.view='all';$('#app').classList.remove('side');render()}
-  else if(t.dataset.folder){S.folder=t.dataset.folder;S.feed=null;if(S.view==='digest')S.view='all';$('#app').classList.remove('side');render()}
+  else if(t.dataset.feed){S.feed=t.dataset.feed;S.folder=null;$('#app').classList.remove('side');render()}
+  else if(t.dataset.folder){S.folder=t.dataset.folder;S.feed=null;$('#app').classList.remove('side');render()}
   else if(t.dataset.item)open(t.dataset.item);
-  else if(t.dataset.dig){S.sel='d:'+t.dataset.dig;$('#app').classList.add('open');render()}
   else if(t.dataset.act)toggle(t.dataset.act);
   else if(t.dataset.lay){S.lay=t.dataset.lay;save('lay',S.lay);render()}
   else if(t.dataset.close!==undefined)t.closest('dialog').close();
-  else if(t.dataset.delrule!==undefined){S.lrules.splice(+t.dataset.delrule,1);save('rules',S.lrules);renderRules();render()}
+  else if(t.dataset.delrule)delRule(t.dataset.delrule);
+  else if(t.dataset.addc!==undefined)addCand(+t.dataset.addc,t);
+  else if(t.dataset.unsub)unsub(t);
+  else if(t.dataset.delmem)delMember(t.dataset.delmem);
   else if(t.id==='back')$('#app').classList.remove('open');
   else if(t.id==='menu')$('#app').classList.toggle('side');
-  else if(t.id==='bAdd'){$('#aSheet').value=S.sheet;sheetLink();$('#dAdd').showModal()}
+  else if(t.id==='bSrc')openSrc();
   else if(t.id==='bRules'){renderRules();$('#dRules').showModal()}
   else if(t.id==='bOpml'){$('#opml').value=opml();$('#dOpml').showModal()}
   else if(t.id==='bCopy')copy($('#opml').value,'OPML a vágólapon');
   else if(t.id==='bAll')markAll();
   else if(t.id==='bRef')openRef();
-  else if(t.id==='bReload'){refresh(true);t.closest('dialog').close()}
+  else if(t.id==='bRun')runNow(t);
   else if(t.id==='bSet')openSet();
-  else if(t.id==='bExp')copy(JSON.stringify(S.st),'Jelölések a vágólapon');
-  else if(t.id==='bImp'){const b=$('#impBox');if(b.hidden){b.hidden=false;b.focus()}else{try{const v=JSON.parse(b.value);['read','star','later'].forEach(k=>Object.assign(S.st[k],v[k]||{}));save('state',S.st);b.value='';b.hidden=true;render();toast('Jelölések betöltve')}catch(x){toast('Ez nem érvényes jelölés-export')}}}
+  else if(t.id==='bOut')sb.auth.signOut().then(()=>location.reload());
+  else if(t.id==='mAdd')addMember();
 });
 function copy(text,msg){navigator.clipboard?.writeText(text).then(()=>toast(msg),()=>toast('Nem sikerült a vágólapra másolni'))}
-function markAll(){const a=filtered().filter(i=>!i.read);a.forEach(i=>S.st.read[i.id]=1);save('state',S.st);render();toast(a.length+' cikk olvasottnak jelölve')}
-async function loadText(){if(S.text||S.textLoading)return;S.textLoading=true;const t=await get('data/text.json',null);S.text=t||{};S.textLoading=false;if(S.q)renderList()}
-$('#q').addEventListener('input',e=>{S.q=e.target.value;loadText();renderList()});
-$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const a=filtered();if(a[0])open(a[0].id)}else if(e.key==='Escape'){e.target.value='';S.q='';renderList();e.target.blur()}});
+function markAll(){const a=filtered().filter(i=>!i.read);setMark(a.map(i=>i.id),{is_read:true});render();toast(a.length+' cikk olvasottnak jelölve')}
+let qT;
+$('#q').addEventListener('input',e=>{S.q=e.target.value;S.hits=null;renderList();clearTimeout(qT);const q=S.q.trim();if(q.length<2)return;
+  qT=setTimeout(async()=>{S.searching=true;renderList();const {data}=await sb.rpc('search_articles',{q,lim:500});S.searching=false;if(S.q.trim()===q){S.hits=new Set(data||[]);renderList()}},350)});
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const a=filtered();if(a[0])open(a[0].id)}else if(e.key==='Escape'){e.target.value='';S.q='';S.hits=null;renderList();e.target.blur()}});
 document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select')||document.querySelector('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;
-  const k=e.key;if(k==='j')step(1);else if(k==='k')step(-1);else if(k==='s')toggle('star');else if(k==='l')toggle('later');else if(k==='m')toggle('read');
+  const k=e.key;if(k==='j')step(1);else if(k==='k')step(-1);else if(k==='s')toggle('starred');else if(k==='l')toggle('later');else if(k==='m')toggle('is_read');
   else if(k==='o'){const i=S.all.find(x=>x.id===S.sel);const u=safe(i?.link);if(u)window.open(u,'_blank','noopener')}else if(k==='/'){e.preventDefault();$('#q').focus()}});
-const slug=s=>s.replace(/^https?:\/\/(www\.)?/,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40).toLowerCase();
-function sheetLink(){const u=S.sheet;const ok=/^https:\/\/docs\.google\.com\//.test(u);const A=$('#aOpen');if(ok){A.href=u;A.removeAttribute('aria-disabled');A.style.opacity=''}else{A.removeAttribute('href');A.setAttribute('aria-disabled','true');A.style.opacity='.5'}}
-$('#aSheet').addEventListener('change',e=>{S.sheet=e.target.value.trim();save('sheet',S.sheet);sheetLink()});
-$('#fAdd').addEventListener('submit',e=>e.preventDefault());
+// Források
+function openSrc(){renderFeedEdit();$('#cands').innerHTML='';$('#dSrc').showModal();setTimeout(()=>$('#sQ').focus(),50)}
+function renderFeedEdit(){const G=groups();$('#feedEdit').innerHTML=S.subs.length?Object.keys(G).map(g=>`<div class="fold" style="margin-left:0">${esc(g)}</div>`+G[g].map(s=>`<div class="fe"><input aria-label="Név" data-fe="title" data-id="${esc(s.id)}" value="${esc(s.title||s.feeds?.title||'')}" placeholder="${esc(s.feeds?.url||'')}"><input aria-label="Mappa" data-fe="folder" data-id="${esc(s.id)}" list="folderList" value="${esc(s.folder||'')}"><button type="button" data-unsub="${esc(s.id)}">Törlés</button>${s.feeds?.error?`<div class="err">Hiba a legutóbbi letöltéskor: ${esc(s.feeds.error)}</div>`:''}</div>`).join('')).join(''):'<p class="note">Még nincs forrásod.</p>'}
+$('#fSrc').addEventListener('submit',async e=>{e.preventDefault();const q=$('#sQ').value.trim();if(!q)return;const b=$('#sFind');b.classList.add('busy');$('#sMsg').textContent='Keresem a híroldal feedjeit…';$('#cands').innerHTML='';
+  try{const {data,error}=await sb.functions.invoke('discover-feed',{body:{q}});if(error)throw error;S.cands=data.feeds||[];
+    if(!S.cands.length){$('#sMsg').textContent=data.error||'Ezen az oldalon nem találtam RSS-feedet. Próbáld a pontos címmel (pl. https://oldal.hu), vagy kérd Claude-ot a chatben.';return}
+    $('#sMsg').textContent=`${S.cands.length} feedet találtam. Válaszd ki, melyiket kéred, és melyik mappába kerüljön.`;
+    const def=S.folder||Object.keys(groups())[0]||'Egyéb';
+    $('#cands').innerHTML=S.cands.map((c,k)=>`<div class="cand"><b>${esc(c.title||c.url)}</b><small>${esc(c.url)} · ${c.count} cikk a feedben</small>${c.sample.length?`<ul>${c.sample.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="row"><input aria-label="Név" id="cn${k}" value="${esc(c.title||'')}"><input aria-label="Mappa" id="cf${k}" list="folderList" value="${esc(def)}"><button type="button" class="pri" data-addc="${k}">Hozzáadás</button></div></div>`).join('')}
+  catch(x){$('#sMsg').textContent='A keresés nem sikerült. Próbáld újra egy kicsit később.';console.error(x)}finally{b.classList.remove('busy')}});
+async function addCand(k,btn){const c=S.cands[k];btn.classList.add('busy');
+  const {error}=await sb.rpc('subscribe_feed',{p_url:c.url,p_folder:$('#cf'+k).value.trim()||'Egyéb',p_title:$('#cn'+k).value.trim()||c.title||null});
+  btn.classList.remove('busy');if(error){toast('Nem sikerült hozzáadni');console.error(error);return}
+  btn.textContent='Hozzáadva ✓';btn.disabled=true;await loadSubs();renderFeedEdit();render();toast('Forrás hozzáadva – a cikkei 1–2 percen belül megjelennek');
+  sb.functions.invoke('trigger-refresh',{body:{}}).catch(()=>{})}
+async function unsub(t){if(!t.classList.contains('arm')){t.classList.add('arm');t.textContent='Biztos?';setTimeout(()=>{t.classList.remove('arm');t.textContent='Törlés'},3000);return}
+  const {error}=await sb.from('subscriptions').delete().eq('id',t.dataset.unsub);if(error){toast('Törlés sikertelen');return}
+  await loadSubs();renderFeedEdit();render();toast('Forrás törölve')}
+$('#fSrc').addEventListener('change',async e=>{const t=e.target;if(!t.dataset.fe)return;const v=t.value.trim();const patch=t.dataset.fe==='folder'?{folder:v||'Egyéb'}:{title:v||null};
+  const {error}=await sb.from('subscriptions').update(patch).eq('id',t.dataset.id);if(error){toast('Mentés sikertelen');return}await loadSubs();render();renderFeedEdit();toast('Mentve')});
+// Szabályok
 const ACT={highlight:'kiemelés',mute:'némítás',star:'csillag',later:'később',read:'olvasott'},MT={any:'bármelyik',all:'mindegyik',none:'egyik sem'},FL={any:'cím + összefoglaló',title:'cím',author:'szerző'};
 function renderRules(){
-  const fl=[...new Set(S.cfg.feeds.map(f=>f.folder||'Egyéb'))];$('#rFeed').innerHTML='<option value="">Minden cikk</option><optgroup label="Mappa">'+fl.map(f=>`<option value="folder:${esc(f)}">${esc(f)}</option>`).join('')+'</optgroup><optgroup label="Forrás">'+S.cfg.feeds.map(f=>`<option value="feed:${esc(f.id)}">${esc(fTitle(f))}</option>`).join('')+'</optgroup>';
-  const li=(r,idx)=>`<li><span class="badge">${ACT[r.type]||esc(r.type)}</span><span>${esc(r.keyword)}<small>${MT[r.match||'any']} · ${FL[r.field||'any']} · ${esc(r.feedId?fTitle(feedOf(r.feedId))||'törölt forrás':r.folder?r.folder+' mappa':'minden cikk')} · ${S.all?S.all.filter(i=>ruleHit(r,i)!==null).length:0} cikkre illik${r.shared?' · közös (táblázat)':''}</small></span>${r.shared?'':`<button type="button" data-delrule="${idx}" aria-label="Törlés">✕</button>`}</li>`;
-  const sh=(S.cfg.rules||[]).map(r=>li({...r,shared:true})),lo=S.lrules.map((r,k)=>li(r,k));
-  $('#ruleList').innerHTML=sh.concat(lo).join('')||'<li class="note" style="border:0">Még nincs szabály.</li>'}
-$('#fRule').addEventListener('submit',e=>{e.preventDefault();const kw=$('#rKw').value.trim();if(!kw)return;
-  const sc=$('#rFeed').value,r={type:$('#rType').value,keyword:kw,match:$('#rMatch').value,field:$('#rField').value};if(sc.startsWith('feed:'))r.feedId=sc.slice(5);else if(sc.startsWith('folder:'))r.folder=sc.slice(7);
-  S.lrules.push(r);save('rules',S.lrules);$('#rKw').value='';render();renderRules();const n=S.all.filter(i=>ruleHit(r,i)!==null).length;$('#rMsg').textContent=`Szabály hozzáadva: „${kw}” – ${n} cikkre illik most.`;toast(`Szabály hozzáadva – ${n} cikk`)});
-function openSet(){const s=S.cfg.settings||{};
-  const src=S.cfg.source==='sheet'?'a Google Táblázatodból':S.cfg.source==='cache'?'a legutóbb sikeresen beolvasott táblázatból (a mostani beolvasás hibás: '+(S.cfg.error||'')+')':'a repó feeds.json fájljából (a táblázat még nincs bekötve)';
-  $('#setInfo').textContent=`A források és szabályok ${src} jönnek. A GitHub kb. 15 percenként tölti le a feedeket, ez az oldal 2 percenként néz rá az újdonságokra. Megőrzés: ${s.keepDays||14} nap, forrásonként legfeljebb ${s.maxPerFeed||200} cikk. Napi riport: ${s.reportHour??7}:00 körül (budapesti idő). Ezeket a táblázat „Beállítások” lapján módosíthatod.`;
-  document.querySelectorAll('#fSet [data-set]').forEach(x=>{const v=S.set[x.dataset.set];if(x.type==='checkbox')x.checked=!!v;else x.value=String(v)});$('#dSet').showModal()}
+  const fl=Object.keys(groups());$('#rFeed').innerHTML='<option value="">Minden cikk</option><optgroup label="Mappa">'+fl.map(f=>`<option value="folder:${esc(f)}">${esc(f)}</option>`).join('')+'</optgroup><optgroup label="Forrás">'+S.subs.map(s=>`<option value="feed:${esc(s.feed_id)}">${esc(fTitle(s.feed_id))}</option>`).join('')+'</optgroup>';
+  $('#ruleList').innerHTML=S.rules.map(r=>`<li><span class="badge">${ACT[r.action]||esc(r.action)}</span><span>${esc(r.keyword)}<small>${MT[r.match||'any']} · ${FL[r.field||'any']} · ${esc(r.feed_id?fTitle(r.feed_id)||'törölt forrás':r.folder?r.folder+' mappa':'minden cikk')} · ${S.all?S.all.filter(i=>ruleHit(r,i)!==null).length:0} cikkre illik</small></span><button type="button" data-delrule="${esc(r.id)}" aria-label="Törlés">✕</button></li>`).join('')||'<li class="note" style="border:0">Még nincs szabály.</li>'}
+$('#fRule').addEventListener('submit',async e=>{e.preventDefault();const kw=$('#rKw').value.trim();if(!kw)return;
+  const sc=$('#rFeed').value,r={action:$('#rType').value,keyword:kw,match:$('#rMatch').value,field:$('#rField').value};if(sc.startsWith('feed:'))r.feed_id=sc.slice(5);else if(sc.startsWith('folder:'))r.folder=sc.slice(7);
+  const {data,error}=await sb.from('rules').insert(r).select().single();if(error){toast('Nem sikerült menteni a szabályt');console.error(error);return}
+  S.rules.push(data);$('#rKw').value='';render();renderRules();const n=S.all.filter(i=>ruleHit(data,i)!==null).length;$('#rMsg').textContent=`Szabály hozzáadva: „${kw}” – ${n} cikkre illik most.`;toast(`Szabály hozzáadva – ${n} cikk`)});
+async function delRule(id){const {error}=await sb.from('rules').delete().eq('id',id);if(error){toast('Törlés sikertelen');return}S.rules=S.rules.filter(r=>r.id!==id);renderRules();render()}
+// Beállítások
+function openSet(){const p=S.profile||{};$('#setWho').textContent='Bejelentkezve: '+(S.user?.email||'');
+  $('#pHour').innerHTML=Array.from({length:24},(_,h)=>`<option value="${h}">${String(h).padStart(2,'0')}:00</option>`).join('');
+  $('#pOn').checked=!!p.report_enabled;$('#pHour').value=String(p.report_hour??7);$('#pMail').value=p.report_email||S.user?.email||'';
+  document.querySelectorAll('#fSet [data-set]').forEach(x=>{const v=S.set[x.dataset.set];if(x.type==='checkbox')x.checked=!!v;else x.value=String(v)});
+  $('#adminBox').hidden=!S.admin;if(S.admin)loadMembers();$('#dSet').showModal()}
 $('#fSet').addEventListener('submit',e=>e.preventDefault());
-$('#fSet').addEventListener('change',e=>{const t=e.target;if(!t.dataset.set)return;S.set[t.dataset.set]=t.type==='checkbox'?t.checked:t.value;save('set',S.set);render()});
+$('#fSet').addEventListener('change',async e=>{const t=e.target;
+  if(t.dataset.set){S.set[t.dataset.set]=t.type==='checkbox'?t.checked:t.value;save('set',S.set);render();return}
+  if(['pOn','pHour','pMail'].includes(t.id)){const patch={report_enabled:$('#pOn').checked,report_hour:+$('#pHour').value,report_email:$('#pMail').value.trim()||null};
+    const {error}=await sb.from('profiles').update(patch).eq('user_id',S.user.id);if(error){toast('Mentés sikertelen');return}Object.assign(S.profile,patch);toast('Riportbeállítás mentve')}});
+async function loadMembers(){const {data}=await sb.from('members').select('email,is_admin,created_at').order('created_at');S.members=data||[];
+  $('#memList').innerHTML=S.members.map(m=>`<li><span>${esc(m.email)}<small>${m.is_admin?'admin':'felhasználó'}</small></span>${m.email===S.user.email?'':`<button type="button" data-delmem="${esc(m.email)}" aria-label="Eltávolítás">✕</button>`}</li>`).join('')}
+async function addMember(){const em=$('#mEmail').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('Adj meg egy érvényes e-mail-címet');return}
+  const {error}=await sb.from('members').insert({email:em,invited_by:S.user.id});if(error){toast(error.code==='23505'?'Ő már tag':'Nem sikerült felvenni');return}
+  $('#mEmail').value='';loadMembers();toast('Felvéve. Küldd el neki az oldal címét: a saját e-mail-címével léphet be.')}
+async function delMember(em){const {error}=await sb.from('members').delete().eq('email',em);if(error){toast('Nem sikerült eltávolítani');return}loadMembers();toast('Eltávolítva: többé nem fér hozzá az adatokhoz')}
+// Frissítés
 function openRef(){const st=S.status;
-  $('#refInfo').textContent=st.lastRefresh?`Utolsó letöltés: ${full(st.lastRefresh)} (${rel(st.lastRefresh)}), akkor ${st.newLast??0} új cikk jött.`:'Még nem volt letöltés.';
-  $('#refList').innerHTML=S.cfg.feeds.map(f=>{const x=st.feeds?.[f.id];return`<li><span>${esc(fTitle(f))}</span><span>${!x?'még nem töltődött le':x.ok?esc(rel(x.lastFetched)):'hiba: '+esc(x.error)}</span></li>`}).join('');
-  $('#bRun').href=`https://github.com/${REPO}/actions/workflows/update.yml`;$('#dRef').showModal()}
-function opml(){const g={};S.cfg.feeds.forEach(f=>(g[f.folder||'Egyéb']??=[]).push(f));
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>Hírolvasó feedek</title></head>\n<body>\n`+Object.entries(g).map(([k,fs])=>`  <outline text="${esc(k)}">\n`+fs.map(f=>`    <outline type="rss" text="${esc(fTitle(f))}" xmlUrl="${esc(f.url)}"/>\n`).join('')+'  </outline>\n').join('')+'</body>\n</opml>'}
-const get=async(p,d)=>{try{const r=await fetch(p+(p.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;return await r.json()}catch(e){return d}};
-async function refresh(manual){
-  const st=await get('data/status.json',null);
-  if(!manual&&st&&st.lastRefresh===S.status.lastRefresh){renderStatus();return}
-  const [cfg,items,dig]=await Promise.all([get('data/config.json',null).then(c=>c||get('feeds.json',S.cfg)),get('data/index.json',S.items),get('data/digests.json',[])]);
+  $('#refInfo').textContent=st.at?`Utolsó letöltés: ${full(st.at)} (${rel(st.at)}), akkor ${st.new??0} új cikk jött.`:'Még nem volt letöltés.';
+  $('#refList').innerHTML=S.subs.map(s=>{const f=s.feeds||{};return`<li><span>${esc(fTitle(s.feed_id))}</span><span>${!f.last_fetched?'még nem töltődött le':f.error?'hiba: '+esc(f.error):esc(rel(f.last_ok))}</span></li>`}).join('');$('#dRef').showModal()}
+async function runNow(b){b.classList.add('busy');try{const {data,error}=await sb.functions.invoke('trigger-refresh',{body:{}});if(error)throw error;
+  toast(data.started?'Letöltés elindítva – 1–2 perc múlva itt lesznek az új cikkek':data.reason||'Most nem indult el');if(data.started){setTimeout(()=>refresh(true),90000);setTimeout(()=>refresh(true),180000)}}
+  catch(x){toast('Nem sikerült elindítani a letöltést');console.error(x)}finally{b.classList.remove('busy')}}
+function opml(){const G=groups();
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>Hírolvasó feedek</title></head>\n<body>\n`+Object.entries(G).map(([k,ss])=>`  <outline text="${esc(k)}">\n`+ss.map(s=>`    <outline type="rss" text="${esc(fTitle(s.feed_id))}" xmlUrl="${esc(s.feeds?.url)}"/>\n`).join('')+'  </outline>\n').join('')+'</body>\n</opml>'}
+// Betöltés
+async function loadSubs(){const {data,error}=await sb.from('subscriptions').select('id,feed_id,folder,title,position,feeds(id,url,title,site,last_fetched,last_ok,error)').order('position');if(!error)S.subs=data||[]}
+async function loadItems(){const out=[];for(let from=0;from<3000;from+=1000){const {data,error}=await sb.from('articles').select('id,feed_id,title,link,published_at,author,summary,image,full_text').order('published_at',{ascending:false}).range(from,from+999);if(error||!data)break;out.push(...data);if(data.length<1000)break}return out}
+async function loadMarks(){const m={};for(let from=0;from<20000;from+=1000){const {data,error}=await sb.from('marks').select('article_id,is_read,starred,later').range(from,from+999);if(error||!data)break;data.forEach(r=>m[r.article_id]=r);if(data.length<1000)break}return m}
+async function loadStatus(){const {data}=await sb.from('app_state').select('value').eq('key','last_refresh').maybeSingle();return data?.value||{}}
+async function refresh(manual){if(!S.user)return;
+  const st=await loadStatus();if(!manual&&S.loaded&&st.at===S.status.at){S.status=st;renderStatus();return}
   const before=new Set(S.items.map(i=>i.id)),first=!S.loaded;
-  S.cfg=cfg;S.items=Array.isArray(items)?items:[];S.digests=Array.isArray(dig)?dig:[];if(st)S.status=st;S.loaded=true;
-  if(first){const ids=new Set(S.items.map(i=>i.id));for(const k of ['read','star','later'])for(const id in S.st[k])if(!ids.has(id))delete S.st[k][id];save('state',S.st)}
-  const n=first?0:S.items.filter(i=>!before.has(i.id)).length;
-  render();if(!first&&S.text){S.text=null;if(S.q)loadText()}
-  if(n&&S.set.notifyNew)toast(n+' új cikk érkezett');else if(manual)toast(n?n+' új cikk':'Nincs újabb cikk');
-}
-refresh();
+  const [items]=await Promise.all([loadItems(),loadSubs()]);S.items=items;S.status=st;S.loaded=true;
+  const n=first?0:S.items.filter(i=>!before.has(i.id)).length;render();
+  if(n&&S.set.notifyNew)toast(n+' új cikk érkezett');else if(manual&&!first)toast(n?n+' új cikk':'Nincs újabb cikk')}
+async function start(session){
+  S.user=session.user;$('#login').hidden=true;
+  const {data:me}=await sb.from('members').select('email,is_admin').eq('email',(S.user.email||'').toLowerCase()).maybeSingle();
+  if(!me){$('#list').innerHTML=`<div class="empty"><b>Nincs hozzáférésed</b>Ezzel az e-mail-címmel (${esc(S.user.email)}) még nem vagy meghívva. Kérd meg az oldal gazdáját, hogy vegyen fel. <p><button class="badge" id="bOut" style="min-height:36px">Kijelentkezés</button></p></div>`;$('#status').textContent='';return}
+  S.admin=!!me.is_admin;await sb.rpc('ensure_profile');
+  const [p,r,m]=await Promise.all([sb.from('profiles').select('*').eq('user_id',S.user.id).maybeSingle(),sb.from('rules').select('*').order('created_at'),loadMarks()]);
+  S.profile=p.data||{};S.rules=r.data||[];S.marks=m;await refresh(true)}
+function showLogin(){$('#login').hidden=false;$('#lEmail').focus()}
+$('#fLogin').addEventListener('submit',async e=>{e.preventDefault();const em=$('#lEmail').value.trim();const b=$('#lBtn');b.classList.add('busy');$('#lMsg').textContent='';
+  const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname}});b.classList.remove('busy');
+  $('#lMsg').textContent=error?(/rate|limit/i.test(error.message)?'Túl sok próbálkozás, várj pár percet.':'Nem sikerült elküldeni: '+error.message):'Elküldtük a belépő linket. Nyisd meg az e-mailt ezen az eszközön, és kattints a linkre.'});
+let started=false;
+sb.auth.onAuthStateChange((ev,session)=>{if(session&&!started){started=true;start(session)}else if(!session&&ev==='SIGNED_OUT'){location.reload()}});
+sb.auth.getSession().then(({data})=>{if(data.session){if(!started){started=true;start(data.session)}}else if(!/access_token|code=/.test(location.hash+location.search))showLogin();else setTimeout(()=>{if(!started)showLogin()},3000)});
 setInterval(()=>{if(!document.hidden)refresh()},120000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
-render();
 }
 </script>
 </body>
