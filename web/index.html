@@ -113,7 +113,7 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);colo
 .dx{width:40px;height:40px;min-height:0;padding:0;border-radius:10px;border:1px solid var(--line);font-size:18px;flex:none}
 .dx:hover{background:var(--side)}
 dialog .row.foot{position:sticky;bottom:-22px;background:var(--bg);padding:12px 0 calc(12px + var(--bot));margin-bottom:-22px;border-top:1px solid var(--line);z-index:2}
-.sx{border:1px solid var(--line);width:44px;flex:none;padding:0;font-size:16px}
+.src-add .sx{border:1px solid var(--line);width:44px;flex:none;padding:0;font-size:16px;background:none;color:var(--ink);font-weight:400}
 dialog::backdrop{background:rgb(0 0 0/.4)}
 dialog h3{margin:0 0 12px;font-size:22px}
 dialog h4{margin:20px 0 2px;font-size:15px;font-family:"Space Grotesk",Inter,sans-serif;font-weight:600}
@@ -150,6 +150,9 @@ dialog{width:100%;max-width:100%;height:var(--apph,100dvh);max-height:var(--apph
 .cand b{font-size:15px}.cand small{color:var(--mute);font-size:12px;overflow-wrap:anywhere}.cand ul{margin:0;padding-left:18px;font-size:13px;color:var(--mute)}
 .cand .row{margin-top:2px;justify-content:flex-start;align-items:center}.cand .row input{height:38px!important;max-width:220px}
 .fe{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:6px;align-items:center;margin:6px 0}
+.fpick{display:grid;gap:6px;min-width:0}.fpick select,.fpick input{height:40px!important;font-size:15px!important;width:100%}
+.cand .fpick{flex:1;min-width:150px;max-width:240px}.cand .row>input{flex:1;min-width:140px}
+@media(max-width:600px){.fe{grid-template-columns:minmax(0,1fr) auto}.fe>input{grid-column:1/-1}}
 .fe input{height:40px!important;font-size:15px!important}.fe button{border:1px solid var(--line);font-size:13px;white-space:nowrap}.fe button.arm{background:#d64545;color:#fff;border-color:#d64545}
 .fe .err{grid-column:1/-1;font-size:12px;color:#d64545;margin-top:-4px}
 .busy{opacity:.6;pointer-events:none}
@@ -198,7 +201,7 @@ dialog{width:100%;max-width:100%;height:var(--apph,100dvh);max-height:var(--apph
   <div id="cands"></div>
   <datalist id="folderList"></datalist>
   <h4>A forrásaid</h4>
-  <p class="note">Név és mappa átírása: kattints bele, írd át, és lépj ki a mezőből. Új mappa: írj be egy új mappanevet.</p>
+  <p class="note">A név átírásához kattints bele, írd át, és lépj ki a mezőből. Másik mappába a legördülő listával teheted, új mappát a lista végén, a „+ Új mappa…” ponttal hozhatsz létre.</p>
   <div id="feedEdit"></div>
   <div class="row foot"><button type="button" data-close>Kész</button></div>
 </form></dialog>
@@ -429,7 +432,11 @@ document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,sele
   else if(k==='o'){const i=S.all.find(x=>x.id===S.sel);const u=safe(i?.link);if(u)window.open(u,'_blank','noopener')}else if(k==='/'){e.preventDefault();$('#q').focus()}});
 // Források
 function openSrc(){renderFeedEdit();clearSrc();$('#dSrc').showModal();setTimeout(()=>$('#sQ').focus(),50)}
-function renderFeedEdit(){const G=groups();$('#feedEdit').innerHTML=S.subs.length?Object.keys(G).map(g=>`<div class="fold" style="margin-left:0">${esc(g)}</div>`+G[g].map(s=>`<div class="fe"><input aria-label="Név" data-fe="title" data-id="${esc(s.id)}" value="${esc(s.title||s.feeds?.title||'')}" placeholder="${esc(s.feeds?.url||'')}"><input aria-label="Mappa" data-fe="folder" data-id="${esc(s.id)}" list="folderList" value="${esc(s.folder||'')}"><button type="button" data-unsub="${esc(s.id)}">Törlés</button>${s.feeds?.error?`<div class="err">Hiba a legutóbbi letöltéskor: ${esc(s.feeds.error)}</div>`:''}</div>`).join('')).join(''):'<p class="note">Még nincs forrásod.</p>'}
+// Mappaválasztó: a meglévő mappák + „Új mappa…”, ami névmezőt nyit
+function folderPick(attrs,cur){const fl=Object.keys(groups());if(cur&&!fl.includes(cur))fl.push(cur);if(!fl.length)fl.push('Egyéb');
+  return `<span class="fpick"><select aria-label="Mappa" ${attrs} data-fsel>${fl.map(f=>`<option value="${esc(f)}"${f===cur?' selected':''}>${esc(f)}</option>`).join('')}<option value="__new">+ Új mappa…</option></select><input aria-label="Új mappa neve" placeholder="Új mappa neve" data-fnew hidden></span>`}
+const pickVal=box=>{const sel=box.querySelector('[data-fsel]'),inp=box.querySelector('[data-fnew]');return sel.value==='__new'?inp.value.trim():sel.value};
+function renderFeedEdit(){const G=groups();$('#feedEdit').innerHTML=S.subs.length?Object.keys(G).map(g=>`<div class="fold" style="margin-left:0">${esc(g)}</div>`+G[g].map(s=>`<div class="fe"><input aria-label="Név" data-fe="title" data-id="${esc(s.id)}" value="${esc(s.title||s.feeds?.title||'')}" placeholder="${esc(s.feeds?.url||'')}">${folderPick(`data-fe="folder" data-id="${esc(s.id)}"`,s.folder||'Egyéb')}<button type="button" data-unsub="${esc(s.id)}">Törlés</button>${s.feeds?.error?`<div class="err">Hiba a legutóbbi letöltéskor: ${esc(s.feeds.error)}</div>`:''}</div>`).join('')).join(''):'<p class="note">Még nincs forrásod.</p>'}
 let srcSeq=0;
 function clearSrc(){srcSeq++;$('#sQ').value='';$('#sX').hidden=true;$('#cands').innerHTML='';$('#sFind').classList.remove('busy');$('#sMsg').textContent='Nem kell tudnod az RSS-címet: a program megkeresi a híroldal feedjeit, és megmutatja a legfrissebb cikkeiket.'}
 $('#sX').addEventListener('click',()=>{clearSrc();$('#sQ').focus()});
@@ -440,10 +447,11 @@ $('#fSrc').addEventListener('submit',async e=>{e.preventDefault();const q=$('#sQ
     if(!S.cands.length){$('#sMsg').textContent=data.error||'Ezen az oldalon nem találtam RSS-feedet. Próbáld a pontos címmel (pl. https://oldal.hu), vagy kérd Claude-ot a chatben.';return}
     $('#sMsg').textContent=`${S.cands.length} feedet találtam. Válaszd ki, melyiket kéred, és melyik mappába kerüljön.`;
     const def=S.folder||Object.keys(groups())[0]||'Egyéb';
-    $('#cands').innerHTML=S.cands.map((c,k)=>`<div class="cand"><b>${esc(c.title||c.url)}</b><small>${esc(c.url)} · ${c.count} cikk a feedben</small>${c.sample.length?`<ul>${c.sample.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="row"><input aria-label="Név" id="cn${k}" value="${esc(c.title||'')}"><input aria-label="Mappa" id="cf${k}" list="folderList" value="${esc(def)}"><button type="button" class="pri" data-addc="${k}">Hozzáadás</button></div></div>`).join('')}
+    $('#cands').innerHTML=S.cands.map((c,k)=>`<div class="cand"><b>${esc(c.title||c.url)}</b><small>${esc(c.url)} · ${c.count} cikk a feedben</small>${c.sample.length?`<ul>${c.sample.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="row"><input aria-label="Név" id="cn${k}" value="${esc(c.title||'')}"><span id="cf${k}" style="display:contents">${folderPick('',def)}</span><button type="button" class="pri" data-addc="${k}">Hozzáadás</button></div></div>`).join('')}
   catch(x){if(my===srcSeq){$('#sMsg').textContent='A keresés nem sikerült. Próbáld újra egy kicsit később.';console.error(x)}}finally{if(my===srcSeq)b.classList.remove('busy')}});
 async function addCand(k,btn){const c=S.cands[k];btn.classList.add('busy');
-  const {error}=await sb.rpc('subscribe_feed',{p_url:c.url,p_folder:$('#cf'+k).value.trim()||'Egyéb',p_title:$('#cn'+k).value.trim()||c.title||null});
+  if($('#cf'+k).querySelector('[data-fsel]').value==='__new'&&!$('#cf'+k).querySelector('[data-fnew]').value.trim()){toast('Írd be az új mappa nevét');$('#cf'+k).querySelector('[data-fnew]').focus();btn.classList.remove('busy');return}
+  const {error}=await sb.rpc('subscribe_feed',{p_url:c.url,p_folder:pickVal($('#cf'+k))||'Egyéb',p_title:$('#cn'+k).value.trim()||c.title||null});
   btn.classList.remove('busy');if(error){toast('Nem sikerült hozzáadni');console.error(error);return}
   btn.textContent='Hozzáadva ✓';btn.disabled=true;await loadSubs();renderFeedEdit();render();toast('Forrás hozzáadva – a cikkei 1–2 percen belül megjelennek');
   sb.functions.invoke('trigger-refresh',{body:{}}).catch(()=>{})}
@@ -451,7 +459,11 @@ async function unsub(t){if(!t.classList.contains('arm')){t.classList.add('arm');
   const {error}=await sb.from('subscriptions').delete().eq('id',t.dataset.unsub);if(error){toast('Törlés sikertelen');return}
   await loadSubs();renderFeedEdit();render();toast('Forrás törölve')}
 $('#dSrc').addEventListener('close',()=>clearSrc());
-$('#fSrc').addEventListener('change',async e=>{const t=e.target;if(!t.dataset.fe)return;const v=t.value.trim();const patch=t.dataset.fe==='folder'?{folder:v||'Egyéb'}:{title:v||null};
+$('#fSrc').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-fnew],[data-fe],.cand input')){e.preventDefault();e.target.blur()}});
+$('#fSrc').addEventListener('change',async e=>{let t=e.target;
+  if(t.matches('[data-fsel]')){const inp=t.parentElement.querySelector('[data-fnew]');if(t.value==='__new'){inp.hidden=false;inp.focus();return}inp.hidden=true}
+  if(t.matches('[data-fnew]')){if(!t.value.trim())return;t=t.parentElement.querySelector('[data-fsel]');if(!t.dataset.fe)return}
+  if(!t.dataset.fe)return;const v=t.dataset.fe==='folder'?pickVal(t.parentElement):t.value.trim();const patch=t.dataset.fe==='folder'?{folder:v||'Egyéb'}:{title:v||null};
   const {error}=await sb.from('subscriptions').update(patch).eq('id',t.dataset.id);if(error){toast('Mentés sikertelen');return}await loadSubs();render();renderFeedEdit();toast('Mentve')});
 // Szabályok
 const ACT={highlight:'kiemelés',mute:'némítás',star:'csillag',later:'később',read:'olvasott'},MT={any:'bármelyik',all:'mindegyik',none:'egyik sem'},FL={any:'cím + összefoglaló',title:'cím',author:'szerző'};
