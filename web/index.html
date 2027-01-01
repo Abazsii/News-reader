@@ -297,6 +297,9 @@ const full=d=>{const t=Date.parse(d);return t?new Date(t).toLocaleString('hu-HU'
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 if(!window.supabase){document.getElementById('list').innerHTML='<div class="empty"><b>Nem sikerült betölteni az oldalt</b>Frissítsd az oldalt, vagy próbáld később.</div>';throw new Error('supabase-js hiányzik')}
 const fitH=()=>document.documentElement.style.setProperty('--apph',(window.visualViewport?.height||innerHeight)+'px');fitH();addEventListener('resize',fitH);window.visualViewport?.addEventListener('resize',fitH);
+const AUTH_URL=/(access_token|refresh_token|error_description|error_code|[?&]code=)/.test(location.hash+location.search);
+const AUTH_ERR=(()=>{const h=new URLSearchParams(location.hash.slice(1)+'&'+location.search.slice(1));return h.get('error_description')||h.get('error_code')||''})();
+const stripAuthUrl=()=>{if(AUTH_URL)history.replaceState(null,'',location.pathname)};
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const subOf=fid=>S.subs.find(s=>s.feed_id===fid);
 const folderOf=fid=>subOf(fid)?.folder||'Egyéb';
@@ -416,7 +419,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='bRef')openRef();
   else if(t.id==='bRun')runNow(t);
   else if(t.id==='bSet')openSet();
-  else if(t.id==='bOut')sb.auth.signOut().then(()=>location.reload());
+  else if(t.id==='bOut'){document.querySelectorAll('dialog[open]').forEach(d=>d.close());sb.auth.signOut().then(()=>showLogin('Kijelentkeztél.'))}
   else if(t.id==='mAdd')addMember();
 });
 function copy(text,msg){navigator.clipboard?.writeText(text).then(()=>toast(msg),()=>toast('Nem sikerült a vágólapra másolni'))}
@@ -522,13 +525,18 @@ async function start(session){
   S.admin=!!me.is_admin;await sb.rpc('ensure_profile');
   const [p,r,m]=await Promise.all([sb.from('profiles').select('*').eq('user_id',S.user.id).maybeSingle(),sb.from('rules').select('*').order('created_at'),loadMarks()]);
   S.profile=p.data||{};S.rules=r.data||[];S.marks=m;await refresh(true)}
-function showLogin(){$('#login').hidden=false;$('#lEmail').focus()}
+function showLogin(msg){S.user=null;started=false;$('#login').hidden=false;if(msg)$('#lMsg').textContent=msg;$('#lEmail').focus()}
 $('#fLogin').addEventListener('submit',async e=>{e.preventDefault();const em=$('#lEmail').value.trim();const b=$('#lBtn');b.classList.add('busy');$('#lMsg').textContent='';
   const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname}});b.classList.remove('busy');
   $('#lMsg').textContent=error?(/rate|limit/i.test(error.message)?'Túl sok próbálkozás, várj pár percet.':'Nem sikerült elküldeni: '+error.message):'Elküldtük a belépő linket. Nyisd meg az e-mailt ezen az eszközön, és kattints a linkre.'});
 let started=false;
-sb.auth.onAuthStateChange((ev,session)=>{if(session&&!started){started=true;start(session)}else if(!session&&ev==='SIGNED_OUT'){location.reload()}});
-sb.auth.getSession().then(({data})=>{if(data.session){if(!started){started=true;start(data.session)}}else if(!/access_token|code=/.test(location.hash+location.search))showLogin();else setTimeout(()=>{if(!started)showLogin()},3000)});
+sb.auth.onAuthStateChange((ev,session)=>{if(session&&(ev==='SIGNED_IN'||ev==='INITIAL_SESSION')&&!started){started=true;stripAuthUrl();start(session)}
+  else if(!session&&ev==='SIGNED_OUT'){showLogin('Kijelentkeztél. Új belépő linket kérhetsz.')}});
+(async()=>{let {data}=await sb.auth.getSession();let ses=data.session;
+  if(ses&&ses.expires_at&&ses.expires_at*1000<Date.now()+30000){const r=await sb.auth.refreshSession();ses=r.data?.session||null;if(!ses)await sb.auth.signOut({scope:'local'}).catch(()=>{})}
+  stripAuthUrl();
+  if(ses){if(!started){started=true;start(ses)}}
+  else if(!started)showLogin(AUTH_URL?(AUTH_ERR?'A belépő link lejárt vagy már felhasználták. Kérj egy újat.':'A belépő link már nem érvényes. Kérj egy újat.'):'')})();
 
 // ---- Érintéses gesztusok
 const ACTLAB={read:i=>i.read?'Olvasatlan':'Olvasott',star:i=>i.starred?'Csillag le':'★ Csillag',later:i=>i.later?'Később le':'Később olvasom',none:()=>''};
