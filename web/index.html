@@ -77,6 +77,9 @@ aside{background:var(--side);border-right:1px solid var(--line);overflow-y:auto;
 .item.hl{box-shadow:inset 3px 0 0 var(--g)}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tag{font-size:11.5px;line-height:18px;padding:0 7px;border-radius:999px;background:var(--mist);color:var(--gi);font-weight:600;white-space:nowrap;border:1px solid color-mix(in srgb,var(--g) 30%,transparent)}.tag.star{background:light-dark(#fff4d6,#3a2e0a);color:light-dark(#8a5a00,#ffd36b);border-color:transparent}.tag.later{background:var(--side);color:var(--mute);border-color:var(--line)}
 .srch{font-size:13px;color:var(--mute);padding:8px 16px;border-bottom:1px solid var(--line);background:var(--side)}.item mark{background:var(--hl);color:inherit;border-radius:3px}
+mark.qm{background:light-dark(#ffe27a,#6b5a00);color:inherit;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px light-dark(#f0c400,#8a7500)}
+.qnav{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);background:var(--side);border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:0 0 14px;max-width:68ch}
+.qnav button{border:1px solid var(--line);min-height:30px;padding:2px 10px;font-size:13px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:14px}
 .cards .item{display:flex;flex-direction:column-reverse;justify-content:flex-end;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 0 14px;overflow:hidden;gap:0}
 .cards .item>span:first-child{padding:12px 14px 0 26px}.cards .item.unread::before{top:auto;bottom:auto;margin-top:0}
@@ -328,7 +331,18 @@ function renderSide(){
   $('#folderList').innerHTML=Object.keys(G).map(g=>`<option value="${esc(g)}">`).join('');
 }
 const VT={all:'Minden cikk',starred:'Csillagozott',later:'Később olvasom',hl:'Kulcsszavas'};
-function hlTitle(i){const t=esc(i.title);if(!i.hl)return t;const k=esc(i.hl).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return t.replace(new RegExp('('+k+')','i'),'<mark>$1</mark>')}
+const qTerms=()=>norm(S.q).trim().split(/\s+/).filter(w=>w.length>1);
+// Ékezetfüggetlen keresés: minden karaktert külön normalizálunk, így az eredeti szövegbeli pozíció visszakereshető
+function foldMap(t){let f='',map=[];for(let k=0;k<t.length;k++){const n=norm(t[k]);for(const c of n){f+=c;map.push(k)}}return{f,map}}
+function ranges(t,terms){if(!terms.length||!t)return[];const{f,map}=foldMap(t),out=[];
+  for(const w of terms){let p=0;while((p=f.indexOf(w,p))>-1){out.push([map[p],map[p+w.length-1]+1]);p+=w.length}}
+  out.sort((a,b)=>a[0]-b[0]);const m=[];for(const r of out){const l=m[m.length-1];if(l&&r[0]<=l[1])l[1]=Math.max(l[1],r[1]);else m.push([...r])}return m}
+function markText(t,terms,cls){const rs=ranges(t,terms);if(!rs.length)return esc(t);let o='',p=0;for(const[a,b]of rs){o+=esc(t.slice(p,a))+`<mark class="${cls}">`+esc(t.slice(a,b))+'</mark>';p=b}return o+esc(t.slice(p))}
+function markDom(root,terms){if(!terms.length)return 0;let n=0;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+  for(const node of nodes){const t=node.nodeValue,rs=ranges(t,terms);if(!rs.length)continue;const fr=document.createDocumentFragment();let p=0;
+    for(const[a,b]of rs){fr.append(t.slice(p,a));const m=document.createElement('mark');m.className='qm';m.textContent=t.slice(a,b);fr.append(m);p=b;n++}fr.append(t.slice(p));node.replaceWith(fr)}return n}
+function hlTitle(i){const q=qTerms();if(q.length)return markText(i.title,q,'qm');
+const t=esc(i.title);if(!i.hl)return t;const k=esc(i.hl).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return t.replace(new RegExp('('+k+')','i'),'<mark>$1</mark>')}
 function renderList(){
   const L=$('#list');L.classList.toggle('dense',!!S.set.dense);L.classList.toggle('nosum',!S.set.showSummary);
   const a=filtered(),hid=S.all.length-S.vis.length,un=a.filter(i=>!i.read).length;
@@ -339,7 +353,7 @@ function renderList(){
   else if(!S.items.length)h+=`<div class="empty"><b>Még nincsenek cikkek</b>Az első letöltés pár percen belül lefut. Ha sürgős, nyomd meg a Frissítés gombot.</div>`;
   else if(!a.length)h+=qq?`<div class="empty"><b>Nincs találat</b>${wide?'Próbálj rövidebb vagy más szót.':'Kapcsold be a Beállításokban, hogy a keresés minden cikkben keressen.'}</div>`:`<div class="empty"><b>${S.onlyUnread&&S.view==='all'?'Mindent elolvastál':'Nincs cikk ebben a nézetben'}</b>${S.onlyUnread&&S.view==='all'?'Az új cikkek automatikusan megjelennek itt. A „Csak olvasatlan” kapcsolóval az elolvasottakat is látod.':S.view==='hl'?'Ha egy cikk illik valamelyik kulcsszavadra, itt jelenik meg, címkével.':'Próbálj másik nézetet.'}</div>`;
   else{const showImg=S.set.showImages&&!S.set.dense;h+=`<div class="${S.lay==='cards'?'cards':''}">`+a.slice(0,500).map(i=>{const th=showImg&&img(i.image);
-    return`<div class="sw" data-sid="${esc(i.id)}"><button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(i.feed_id))}</span><span title="Megjelent: ${esc(full(i.published_at))}">${when(i.published_at)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button></div>`}).join('')+'</div>'}
+    return`<div class="sw" data-sid="${esc(i.id)}"><button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(i.feed_id))}</span><span title="Megjelent: ${esc(full(i.published_at))}">${when(i.published_at)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${qTerms().length?markText(i.summary,qTerms(),'qm'):esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button></div>`}).join('')+'</div>'}
   L.innerHTML=h;
 }
 function clean(html){if(window.DOMPurify)return DOMPurify.sanitize(html,{ALLOWED_URI_REGEXP:/^https?:/i,ADD_ATTR:['target']});const d=document.createElement('div');d.textContent=html.replace(/<[^>]+>/g,' ');return d.innerHTML}
@@ -354,8 +368,11 @@ function renderReader(){
   else{const html=clean(a.content||'');const txt=html.replace(/<[^>]+>/g,'').trim();body=html||`<p>${esc(i.summary)}</p>`;
     if(!a.full_text&&txt.length<800)body+=`<div class="notebox">Ez a feed csak bevezetőt ad, és a teljes cikket nem sikerült letölteni (pl. fizetős vagy tiltó oldal). Az egészet az eredeti oldalon olvashatod.</div>`}
   const hero=img(i.image)&&!(a?.content||'').includes('<img')?`<img class="hero" src="${esc(i.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
-  R.innerHTML=back+`<div class="src">${esc(fTitle(i.feed_id))}${a?.full_text?' · <span class="badge">teljes cikk</span>':''}</div><h2 class="h title">${esc(i.title)}</h2>${i.tags.length?`<div class="tags" style="margin:-2px 0 10px">${i.tags.map(t=>`<span class="tag">${esc(t.k)}</span>`).join('')}</div>`:''}<div class="meta">${esc(i.author||'')}${i.author?' · ':''}Megjelent: ${full(i.published_at)}${i.created_at?' · letöltve: '+full(i.created_at):''}</div>${hero}<div class="body">${body}</div>
+  R.innerHTML=back+`<div class="src">${esc(fTitle(i.feed_id))}${a?.full_text?' · <span class="badge">teljes cikk</span>':''}</div><h2 class="h title">${qTerms().length?markText(i.title,qTerms(),'qm'):esc(i.title)}</h2>${i.tags.length?`<div class="tags" style="margin:-2px 0 10px">${i.tags.map(t=>`<span class="tag">${esc(t.k)}</span>`).join('')}</div>`:''}<div class="meta">${esc(i.author||'')}${i.author?' · ':''}Megjelent: ${full(i.published_at)}${i.created_at?' · letöltve: '+full(i.created_at):''}</div>${hero}<div class="body">${body}</div>
   <div class="acts">${link?`<a class="go" href="${esc(link)}" target="_blank" rel="noopener">Eredeti cikk ↗</a>`:''}<button data-act="starred" aria-pressed="${i.starred}">★ Csillag</button><button data-act="later" aria-pressed="${i.later}">Később olvasom</button><button data-act="is_read" aria-pressed="${!i.read}">${i.read?'Olvasatlannak jelöl':'Olvasottnak jelöl'}</button></div>`;
+  const qt=qTerms();if(qt.length&&a){const n=markDom(R.querySelector('.body'),qt)+R.querySelectorAll('.title mark.qm').length;const nav=document.createElement('div');nav.className='qnav';
+    nav.innerHTML=n?`<span>„${esc(S.q.trim())}”: ${n} előfordulás</span><button type="button" id="qPrev" aria-label="Előző">↑</button><button type="button" id="qNext" aria-label="Következő">↓</button>`:`<span>„${esc(S.q.trim())}” a cikk szövegében nem szerepel, csak a keresési adatok között (pl. a forrás nevében).</span>`;
+    R.querySelector('.meta').after(nav);S.qi=-1}
   R.querySelectorAll('.body a').forEach(x=>{x.target='_blank';x.rel='noopener'});R.querySelectorAll('.body img').forEach(x=>{x.loading='lazy';x.referrerPolicy='no-referrer';x.onerror=()=>x.remove()});
 }
 function renderStatus(){const st=S.status;$('#status').textContent=st.at?'Frissítve '+rel(st.at):'Még nem volt letöltés'}
@@ -366,7 +383,8 @@ async function setMark(ids,patch){
   for(let i=0;i<rows.length;i+=500){const {error}=await sb.from('marks').upsert(rows.slice(i,i+500),{onConflict:'user_id,article_id'});if(error){toast('Nem sikerült menteni a jelölést');console.error(error);return}}
 }
 async function open(id){S.sel=id;S.keep.add(id);$('#app').classList.add('open');const m=S.marks[id];if(S.set.markOnOpen&&!m?.is_read)setMark([id],{is_read:true});render();$('#reader').scrollTop=0;document.querySelector(`[data-item="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
-  if(!S.art[id]){await loadArt(id);if(S.sel===id)renderReader()}}
+  if(!S.art[id]){await loadArt(id);if(S.sel===id)renderReader()}
+  if(qTerms().length){const m=$('#reader .body mark.qm');if(m){S.qi=0;m.style.outline='2px solid var(--g)';setTimeout(()=>m.scrollIntoView({block:'center'}),60)}}}
 function step(d){const a=filtered();if(!a.length)return;let k=a.findIndex(i=>i.id===S.sel);k=k<0?0:Math.max(0,Math.min(a.length-1,k+d));open(a[k].id)}
 function toggleUnread(){S.onlyUnread=!S.onlyUnread;save('onlyUnread',S.onlyUnread);S.keep.clear();render();toast(S.onlyUnread?'Csak az olvasatlan cikkek látszanak':'Az elolvasott cikkek is látszanak')}
 function toggle(f){const i=S.all.find(x=>x.id===S.sel);if(!i)return;S.keep.add(i.id);const cur=f==='is_read'?i.read:i[f];setMark([i.id],{[f]:!cur});render()}
@@ -390,6 +408,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='bOpml'){$('#opml').value=opml();$('#dOpml').showModal()}
   else if(t.id==='bCopy')copy($('#opml').value,'OPML a vágólapon');
   else if(t.id==='bAll')markAll();
+  else if(t.id==='qNext'||t.id==='qPrev'){const ms=[...$('#reader').querySelectorAll('mark.qm')];if(ms.length){S.qi=((S.qi??-1)+(t.id==='qNext'?1:-1)+ms.length)%ms.length;ms.forEach(m=>m.style.outline='');ms[S.qi].style.outline='2px solid var(--g)';ms[S.qi].scrollIntoView({block:'center',behavior:'smooth'})}}
   else if(t.id==='bUnread')toggleUnread();
   else if(t.id==='bRef')openRef();
   else if(t.id==='bRun')runNow(t);
@@ -404,7 +423,7 @@ function clearSearch(){$('#q').value='';S.q='';S.hits=null;S.searching=false;$('
 $('#qx').addEventListener('click',()=>{clearSearch();$('#q').blur()});
 $('#q').addEventListener('input',e=>{$('#qx').hidden=!e.target.value;S.q=e.target.value;S.hits=null;renderList();clearTimeout(qT);const q=S.q.trim();if(q.length<2)return;
   qT=setTimeout(async()=>{S.searching=true;renderList();const {data}=await sb.rpc('search_articles',{q,lim:500});S.searching=false;if(S.q.trim()===q){S.hits=new Set(data||[]);renderList()}},350)});
-$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const a=filtered();if(a[0])open(a[0].id)}else if(e.key==='Escape'){clearSearch();e.target.blur()}});
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}else if(e.key==='Escape'){clearSearch();e.target.blur()}});
 document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select')||document.querySelector('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;
   const k=e.key;if(k==='u')toggleUnread();else if(k==='j')step(1);else if(k==='k')step(-1);else if(k==='s')toggle('starred');else if(k==='l')toggle('later');else if(k==='m')toggle('is_read');
   else if(k==='o'){const i=S.all.find(x=>x.id===S.sel);const u=safe(i?.link);if(u)window.open(u,'_blank','noopener')}else if(k==='/'){e.preventDefault();$('#q').focus()}});
