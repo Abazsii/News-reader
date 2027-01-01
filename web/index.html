@@ -102,7 +102,7 @@ dialog .chk input{width:20px;height:20px;accent-color:var(--g);flex:none}
 .row button:not(.pri){border:1px solid var(--line)}
 .rl{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px}
 .rl li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px;min-height:44px}
-.rl li span{flex:1}.rl li small{display:block;color:var(--mute);font-size:12px}
+.rl li>span:not(.badge){flex:1}.rl li .badge{flex:none}.rl li small{display:block;color:var(--mute);font-size:12px}
 .fl{list-style:none;padding:0;margin:10px 0;display:grid;gap:4px}.fl li{display:flex;justify-content:space-between;gap:10px;font-size:14px;border-bottom:1px solid var(--line);padding:6px 0}.fl li span:last-child{color:var(--mute);text-align:right}
 pre.snip{background:var(--side);border-radius:10px;padding:10px 12px;font-size:13px;overflow-x:auto;white-space:pre-wrap}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
