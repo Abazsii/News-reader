@@ -112,9 +112,9 @@ await pool(feeds, 4, async f => {
     for (const x of items) {
       const id = idOf(x.link); if (have.has(id) || rows.some(r => r.id === id)) continue;
       const raw = x.it.contentEncoded || x.it.content || x.it.summary || '';
-      let html = clean(raw, x.link), image = firstImage(x.it, raw), full = false;
+      let html = clean(raw, x.link), image = firstImage(x.it, raw), full = false, tries = 0;
       if (set.fullText && textOf(html).length < FULLTEXT_MIN && budget > 0) {
-        budget--;
+        budget--; tries = 1;
         try { const r = await fullText(x.link); if (r && textOf(r.html).length > textOf(html).length) { html = r.html; full = true; image ||= r.image; } } catch { /* fizetős vagy tiltó oldal: marad a feed szövege */ }
       }
       const d = new Date(x.it.isoDate || x.it.pubDate || Date.now());
@@ -122,7 +122,7 @@ await pool(feeds, 4, async f => {
         id, feed_id: f.id, title: decode(x.it.title || '(cím nélkül)').trim().slice(0, 500), link: x.link,
         published_at: (isNaN(d) ? new Date() : d > new Date() ? new Date() : d).toISOString(),
         author: String(x.it.creator || x.it.author || '').slice(0, 120), summary: textOf(raw || html).slice(0, 300),
-        image: image.startsWith('https://') ? image : null, content: html, full_text: full, search: textOf(html).slice(0, 4000)
+        image: image.startsWith('https://') ? image : null, content: html, full_text: full, fulltext_tries: tries, search: textOf(html).slice(0, 4000)
       });
     }
     for (let i = 0; i < rows.length; i += 50) must(await db.from('articles').upsert(rows.slice(i, i + 50), { onConflict: 'id', ignoreDuplicates: true }), 'cikkek mentése');
@@ -135,6 +135,18 @@ await pool(feeds, 4, async f => {
   }
 });
 
+// Pótlás: a korábbi futásokból kimaradt friss, rövid cikkek teljes szövegének utólagos letöltése
+let filled = 0;
+if (set.fullText && budget > 0) {
+  const since = new Date(Date.now() - 3 * 864e5).toISOString();
+  const todo = must(await db.from('articles').select('id, link, content, image, fulltext_tries').eq('full_text', false).lt('fulltext_tries', 3).gte('created_at', since).order('created_at', { ascending: false }).limit(budget), 'pótlandó cikkek');
+  await pool(todo.filter(a => textOf(a.content).length < FULLTEXT_MIN), 4, async a => {
+    const patch = { fulltext_tries: a.fulltext_tries + 1 };
+    try { const r = await fullText(a.link); if (r && textOf(r.html).length > textOf(a.content).length) { Object.assign(patch, { content: r.html, full_text: true, search: textOf(r.html).slice(0, 4000), image: a.image || (r.image?.startsWith('https://') ? r.image : null) }); filled++; } } catch { /* fizetős vagy tiltó oldal */ }
+    await db.from('articles').update(patch).eq('id', a.id);
+  });
+}
+
 const pruned = must(await db.rpc('prune_articles', { keep_days: set.keepDays }), 'takarítás');
 must(await db.from('app_state').upsert({ key: 'last_refresh', value: { at: new Date().toISOString(), new: total, pruned }, updated_at: new Date().toISOString() }), 'állapot');
-console.log(`Új cikkek: ${total}, törölt régi: ${pruned}. ` + report.join(' | '));
+console.log(`Új cikkek: ${total}, utólag teljes szöveg: ${filled}, törölt régi: ${pruned}. ` + report.join(' | '));
