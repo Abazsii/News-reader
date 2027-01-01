@@ -12,7 +12,8 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#07101c);--ink:light-dark(#0b0b10,#e8eef7);--mute:light-dark(#5d6370,#93a3b8);
 --line:light-dark(#e6e8ec,#182a40);--mist:light-dark(#e8f1fc,#0d1d33);--side:light-dark(#f6f8fb,#0a1626);
---g:#0b63ce;--gi:light-dark(#0a55b0,#6fb2ff);--hl:light-dark(#fff4c2,#3a3410);--card:light-dark(#fff,#0c1828)}
+--g:#0b63ce;--gi:light-dark(#0a55b0,#6fb2ff);--hl:light-dark(#fff4c2,#3a3410);--card:light-dark(#fff,#0c1828);
+--co:light-dark(#d9822b,#c77a2c);--coi:light-dark(#8a4a08,#f3b878);--cob:light-dark(#f7e6d3,#33240f);--cobi:light-dark(#6b3a06,#f6cfa2)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
@@ -90,6 +91,12 @@ aside{background:var(--side);border-right:1px solid var(--line);overflow-y:auto;
 @media(max-width:600px){.lhead{padding:10px 12px;gap:6px}.lhead h1{font-size:19px;flex-basis:100%}.lhead small{margin-right:auto}}
 .item .m{font-size:12px;color:var(--mute);display:flex;gap:8px;margin-top:3px;flex-wrap:wrap}
 .item .s{font-size:13.5px;color:var(--mute);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hsep{display:flex;align-items:center;gap:8px;padding:7px 16px 3px;font-size:11.5px;line-height:1.3;font-weight:600;color:var(--coi);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hsep::after{content:"";flex:1;height:2px;border-radius:2px;background:var(--co);opacity:.75}
+.dsep{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:88px;padding:12px 16px 12px 26px;background:var(--cob);color:var(--cobi)}
+.dsep b{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;font-size:19px;line-height:1.2}.dsep small{font-size:13px;opacity:.85}
+.list.dense .dsep{min-height:56px;padding-block:8px}.list.dense .hsep{padding-block:4px 2px}
+.cards .hsep,.cards .dsep{grid-column:1/-1}.cards .hsep{padding-inline:2px}.cards .dsep{border-radius:12px}
 .item .th{width:76px;height:56px;border-radius:8px;object-fit:cover;background:var(--side)}
 .item.hl{box-shadow:inset 3px 0 0 var(--g)}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tag{font-size:11.5px;line-height:18px;padding:0 7px;border-radius:999px;background:var(--mist);color:var(--gi);font-weight:600;white-space:nowrap;border:1px solid color-mix(in srgb,var(--g) 30%,transparent)}.tag.star{background:light-dark(#fff4d6,#3a2e0a);color:light-dark(#8a5a00,#ffd36b);border-color:transparent}.tag.later{background:var(--side);color:var(--mute);border-color:var(--line)}
@@ -391,6 +398,18 @@ function markDom(root,terms){if(!terms.length)return 0;let n=0;const w=document.
     for(const[a,b]of rs){fr.append(t.slice(p,a));const m=document.createElement('mark');m.className='qm';m.textContent=t.slice(a,b);fr.append(m);p=b;n++}fr.append(t.slice(p));node.replaceWith(fr)}return n}
 function hlTitle(i){const q=qTerms();if(q.length)return markText(i.title,q,'qm');
 const t=esc(i.title);if(!i.hl)return t;const k=esc(i.hl).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return t.replace(new RegExp('('+k+')','i'),'<mark>$1</mark>')}
+// Elválasztók a cikklistában: minden nap elején sáv, azon belül óránként vékony vonal
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()};
+function dayLabel(t){const d=new Date(t),day=d.toLocaleDateString('hu-HU',{month:'long',day:'numeric',weekday:'long'});
+  const now=new Date(),y=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
+  return dayKey(t)===dayKey(now)?`A mai nap hírei – ${day}`:dayKey(t)===dayKey(y)?`A tegnapi nap hírei – ${day}`:`${day[0].toUpperCase()+day.slice(1)} hírei`}
+// Ma: hány órája jelent meg; korábbi napokon: melyik órában
+function hourOf(t){if(dayKey(t)===dayKey(Date.now())){const h=Math.max(0,Math.floor((Date.now()-t)/36e5));return h?`${h}–${h+1} órával ezelőtt`:'Az elmúlt 1 óra hírei'}
+  const h=new Date(t).getHours();return `${h}:00–${h+1}:00`}
+function separators(a,hours){const per={};a.forEach(i=>{const k=dayKey(Date.parse(i.published_at));per[k]=(per[k]||0)+1});let d=null,h=null;
+  return i=>{const t=Date.parse(i.published_at);if(!t)return'';const k=dayKey(t);let o='';
+    if(k!==d){d=k;h=null;o+=`<div class="dsep" role="heading" aria-level="2"><b>${esc(dayLabel(t))}</b><small>${per[k]} cikk</small></div>`}
+    if(hours){const x=hourOf(t);if(x!==h){h=x;o+=`<div class="hsep">${x}</div>`}}return o}}
 function renderList(){
   const L=$('#list');L.classList.toggle('dense',!!S.set.dense);L.classList.toggle('nosum',!S.set.showSummary);
   const a=filtered(),hid=S.all.length-S.vis.length,un=a.filter(i=>!i.read).length;
@@ -401,8 +420,8 @@ function renderList(){
   else if(!S.items.length)h+=`<div class="empty"><b>Még nincsenek cikkek</b>Az első letöltés pár percen belül lefut. Ha sürgős, nyomd meg a Frissítés gombot.</div>`;
   else if(!a.length&&!qq&&!S.feed&&!catsOn().length)h+=`<div class="empty"><b>Minden kategória ki van kapcsolva</b>Kapcsolj be legalább egyet a fenti gombokkal, vagy nyomd meg a „Mind” gombot.</div>`;
   else if(!a.length)h+=qq?`<div class="empty"><b>Nincs találat</b>${wide?'Próbálj rövidebb vagy más szót.':'Kapcsold be a Beállításokban, hogy a keresés minden cikkben keressen.'}</div>`:`<div class="empty"><b>${S.onlyUnread&&S.view==='all'?'Mindent elolvastál':'Nincs cikk ebben a nézetben'}</b>${S.onlyUnread&&S.view==='all'?'Az új cikkek automatikusan megjelennek itt. A „Csak olvasatlan” kapcsolóval az elolvasottakat is látod.':S.view==='hl'?'Ha egy cikk illik valamelyik kulcsszavadra, itt jelenik meg, címkével.':'Próbálj másik nézetet.'}</div>`;
-  else{const showImg=S.set.showImages&&!S.set.dense;h+=`<div class="${S.lay==='cards'?'cards':''}">`+a.slice(0,500).map(i=>{const th=showImg&&img(i.image);
-    return`<div class="sw" data-sid="${esc(i.id)}"><button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(i.feed_id))}</span><span title="Megjelent: ${esc(full(i.published_at))}">${when(i.published_at)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${qTerms().length?markText(i.summary,qTerms(),'qm'):esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button></div>`}).join('')+'</div>'}
+  else{const showImg=S.set.showImages&&!S.set.dense;const shown=a.slice(0,500),sep=separators(shown,!qq&&S.view!=='starred'&&S.view!=='later');h+=`<div class="${S.lay==='cards'?'cards':''}">`+shown.map(i=>{const th=showImg&&img(i.image);
+    return sep(i)+`<div class="sw" data-sid="${esc(i.id)}"><button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(i.feed_id))}</span><span title="Megjelent: ${esc(full(i.published_at))}">${when(i.published_at)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${qTerms().length?markText(i.summary,qTerms(),'qm'):esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button></div>`}).join('')+'</div>'}
   L.innerHTML=h;
 }
 function clean(html){if(window.DOMPurify)return DOMPurify.sanitize(html,{ALLOWED_URI_REGEXP:/^https?:/i,ADD_ATTR:['target']});const d=document.createElement('div');d.textContent=html.replace(/<[^>]+>/g,' ');return d.innerHTML}
