@@ -252,19 +252,20 @@ const S={user:null,admin:false,profile:null,subs:[],rules:[],items:[],marks:{},a
 S.view=load('view',null)||S.set.defaultView;
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),3000)};
 const rel=d=>{const t=Date.parse(d);if(!t)return'';const m=Math.round((Date.now()-t)/6e4);if(m<1)return'most';if(m<60)return m+' perce';const h=Math.round(m/60);if(h<24)return h+' órája';const n=Math.round(h/24);return n<8?n+' napja':new Date(t).toLocaleDateString('hu-HU',{month:'short',day:'numeric'})};
+const when=d=>{const t=new Date(d);if(isNaN(t))return'';const hm=t.toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'});const day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();const diff=(day(new Date())-day(t))/864e5;return diff===0?'ma '+hm:diff===1?'tegnap '+hm:t.toLocaleDateString('hu-HU',{month:'short',day:'numeric'})+' '+hm};
 const full=d=>{const t=Date.parse(d);return t?new Date(t).toLocaleString('hu-HU',{dateStyle:'long',timeStyle:'short'}):''};
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 if(!window.supabase){document.getElementById('list').innerHTML='<div class="empty"><b>Nem sikerült betölteni az oldalt</b>Frissítsd az oldalt, vagy próbáld később.</div>';throw new Error('supabase-js hiányzik')}
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const subOf=fid=>S.subs.find(s=>s.feed_id===fid);
 const folderOf=fid=>subOf(fid)?.folder||'Egyéb';
-const fTitle=fid=>{const s=subOf(fid);return s?.title||s?.feeds?.title||s?.feeds?.url||''};
+const fTitle=fid=>{const s=subOf(fid);return s?(s.title||s.feeds?.title||s.feeds?.url||''):'leiratkozott forrás'};
 function ruleHit(r,i){if(r.feed_id&&r.feed_id!==i.feed_id)return null;if(r.folder&&norm(r.folder)!==norm(folderOf(i.feed_id)))return null;
   const t=norm(r.field==='title'?i.title:r.field==='author'?i.author:i.title+' '+(i.summary||''));const raw=String(r.keyword||'').split(',').map(k=>k.trim()).filter(Boolean);if(!raw.length)return null;const has=k=>t.includes(norm(k));const m=r.match||'any';
   if(m==='all')return raw.every(has)?raw.join(' + '):null;if(m==='none')return raw.some(has)?null:'nincs: '+raw.join(', ');return raw.find(has)||null}
 function decorate(){
   const ids=new Set(S.subs.map(s=>s.feed_id));
-  S.all=S.items.filter(i=>ids.has(i.feed_id)).map(i=>{const mk=S.marks[i.id]||{};const o={...i,read:!!mk.is_read,starred:!!mk.starred,later:!!mk.later,muted:false,hl:null,tags:[]};
+  S.all=S.items.filter(i=>ids.has(i.feed_id)||S.marks[i.id]?.starred||S.marks[i.id]?.later).map(i=>{const mk=S.marks[i.id]||{};const o={...i,read:!!mk.is_read,starred:!!mk.starred,later:!!mk.later,muted:false,hl:null,tags:[]};
     for(const r of S.rules){const k=ruleHit(r,i);if(k===null)continue;if(r.action==='mute'){o.muted=true;continue}if(!o.tags.some(t=>t.k===k))o.tags.push({k,type:r.action});if(r.action==='highlight'){if(!o.hl)o.hl=k}else if(r.action==='star')o.starred=true;else if(r.action==='later')o.later=true;else if(r.action==='read')o.read=true}
     return o});
   const d=S.set.sort==='old'?1:-1;S.all.sort((a,b)=>d*((Date.parse(a.published_at)||0)-(Date.parse(b.published_at)||0)));
@@ -303,7 +304,7 @@ function renderList(){
   else if(!S.items.length)h+=`<div class="empty"><b>Még nincsenek cikkek</b>Az első letöltés pár percen belül lefut. Ha sürgős, nyomd meg a Frissítés gombot.</div>`;
   else if(!a.length)h+=qq?`<div class="empty"><b>Nincs találat</b>${wide?'Próbálj rövidebb vagy más szót.':'Kapcsold be a Beállításokban, hogy a keresés minden cikkben keressen.'}</div>`:`<div class="empty"><b>${S.view==='unread'?'Mindent elolvastál':'Nincs cikk ebben a nézetben'}</b>${S.view==='unread'?'Az új cikkek automatikusan megjelennek itt.':S.view==='hl'?'Ha egy cikk illik valamelyik kulcsszavadra, itt jelenik meg, címkével.':'Próbálj másik nézetet.'}</div>`;
   else{const showImg=S.set.showImages&&!S.set.dense;h+=`<div class="${S.lay==='cards'?'cards':''}">`+a.slice(0,500).map(i=>{const th=showImg&&img(i.image);
-    return`<button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(i.feed_id))}</span><span>${rel(i.published_at)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button>`}).join('')+'</div>'}
+    return`<button class="item${i.read?'':' unread'}${i.hl?' hl':''}" data-item="${esc(i.id)}" aria-current="${S.sel===i.id}"><span><span class="t">${hlTitle(i)}</span><span class="m"><span>${esc(fTitle(i.feed_id))}</span><span title="Megjelent: ${esc(full(i.published_at))}">${when(i.published_at)}</span>${i.starred?'<span>★</span>':''}${i.later?'<span class="badge">később</span>':''}</span>${i.summary?`<span class="s">${esc(i.summary)}</span>`:''}${i.tags.length?`<span class="tags">${i.tags.map(t=>`<span class="tag ${t.type==='star'?'star':t.type==='later'||t.type==='read'?'later':''}">${esc(t.k)}</span>`).join('')}</span>`:''}</span>${th?`<img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</button>`}).join('')+'</div>'}
   L.innerHTML=h;
 }
 function clean(html){if(window.DOMPurify)return DOMPurify.sanitize(html,{ALLOWED_URI_REGEXP:/^https?:/i,ADD_ATTR:['target']});const d=document.createElement('div');d.textContent=html.replace(/<[^>]+>/g,' ');return d.innerHTML}
@@ -318,7 +319,7 @@ function renderReader(){
   else{const html=clean(a.content||'');const txt=html.replace(/<[^>]+>/g,'').trim();body=html||`<p>${esc(i.summary)}</p>`;
     if(!a.full_text&&txt.length<800)body+=`<div class="notebox">Ez a feed csak bevezetőt ad, és a teljes cikket nem sikerült letölteni (pl. fizetős vagy tiltó oldal). Az egészet az eredeti oldalon olvashatod.</div>`}
   const hero=img(i.image)&&!(a?.content||'').includes('<img')?`<img class="hero" src="${esc(i.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:'';
-  R.innerHTML=back+`<div class="src">${esc(fTitle(i.feed_id))}${a?.full_text?' · <span class="badge">teljes cikk</span>':''}</div><h2 class="h title">${esc(i.title)}</h2>${i.tags.length?`<div class="tags" style="margin:-2px 0 10px">${i.tags.map(t=>`<span class="tag">${esc(t.k)}</span>`).join('')}</div>`:''}<div class="meta">${esc(i.author||'')}${i.author?' · ':''}${full(i.published_at)}</div>${hero}<div class="body">${body}</div>
+  R.innerHTML=back+`<div class="src">${esc(fTitle(i.feed_id))}${a?.full_text?' · <span class="badge">teljes cikk</span>':''}</div><h2 class="h title">${esc(i.title)}</h2>${i.tags.length?`<div class="tags" style="margin:-2px 0 10px">${i.tags.map(t=>`<span class="tag">${esc(t.k)}</span>`).join('')}</div>`:''}<div class="meta">${esc(i.author||'')}${i.author?' · ':''}Megjelent: ${full(i.published_at)}${i.created_at?' · letöltve: '+full(i.created_at):''}</div>${hero}<div class="body">${body}</div>
   <div class="acts">${link?`<a class="go" href="${esc(link)}" target="_blank" rel="noopener">Eredeti cikk ↗</a>`:''}<button data-act="starred" aria-pressed="${i.starred}">★ Csillag</button><button data-act="later" aria-pressed="${i.later}">Később olvasom</button><button data-act="is_read" aria-pressed="${!i.read}">${i.read?'Olvasatlannak jelöl':'Olvasottnak jelöl'}</button></div>`;
   R.querySelectorAll('.body a').forEach(x=>{x.target='_blank';x.rel='noopener'});R.querySelectorAll('.body img').forEach(x=>{x.loading='lazy';x.referrerPolicy='no-referrer';x.onerror=()=>x.remove()});
 }
@@ -426,7 +427,10 @@ function opml(){const G=groups();
   return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>Hírolvasó feedek</title></head>\n<body>\n`+Object.entries(G).map(([k,ss])=>`  <outline text="${esc(k)}">\n`+ss.map(s=>`    <outline type="rss" text="${esc(fTitle(s.feed_id))}" xmlUrl="${esc(s.feeds?.url)}"/>\n`).join('')+'  </outline>\n').join('')+'</body>\n</opml>'}
 // Betöltés
 async function loadSubs(){const {data,error}=await sb.from('subscriptions').select('id,feed_id,folder,title,position,feeds(id,url,title,site,last_fetched,last_ok,error)').order('position');if(!error)S.subs=data||[]}
-async function loadItems(){const out=[];for(let from=0;from<3000;from+=1000){const {data,error}=await sb.from('articles').select('id,feed_id,title,link,published_at,author,summary,image,full_text').order('published_at',{ascending:false}).range(from,from+999);if(error||!data)break;out.push(...data);if(data.length<1000)break}return out}
+async function loadItems(){const out=[];for(let from=0;from<3000;from+=1000){const {data,error}=await sb.from('articles').select('id,feed_id,title,link,published_at,created_at,author,summary,image,full_text').order('published_at',{ascending:false}).range(from,from+999);if(error||!data)break;out.push(...data);if(data.length<1000)break}
+  const have=new Set(out.map(a=>a.id)),miss=Object.entries(S.marks).filter(([id,m])=>(m.starred||m.later)&&!have.has(id)).map(([id])=>id);
+  for(let i=0;i<miss.length;i+=150){const {data}=await sb.from('articles').select('id,feed_id,title,link,published_at,created_at,author,summary,image,full_text').in('id',miss.slice(i,i+150));if(data)out.push(...data)}
+  return out}
 async function loadMarks(){const m={};for(let from=0;from<20000;from+=1000){const {data,error}=await sb.from('marks').select('article_id,is_read,starred,later').range(from,from+999);if(error||!data)break;data.forEach(r=>m[r.article_id]=r);if(data.length<1000)break}return m}
 async function loadStatus(){const {data}=await sb.from('app_state').select('value').eq('key','last_refresh').maybeSingle();return data?.value||{}}
 async function refresh(manual){if(!S.user)return;
