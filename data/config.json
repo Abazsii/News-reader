@@ -4,27 +4,51 @@
    "id": "telex",
    "url": "https://telex.hu/rss",
    "title": "Telex",
-   "folder": "Hírek"
+   "folder": "Magyar"
   },
   {
    "id": "hvg",
    "url": "https://hvg.hu/rss",
    "title": "HVG",
-   "folder": "Hírek"
+   "folder": "Magyar"
+  },
+  {
+   "id": "feeds-bbci-co-uk-news-world-rss-xml",
+   "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+   "title": "BBC World",
+   "folder": "Nemzetközi"
+  },
+  {
+   "id": "theguardian-com-world-rss",
+   "url": "https://www.theguardian.com/world/rss",
+   "title": "The Guardian – World",
+   "folder": "Nemzetközi"
   },
   {
    "id": "hn",
    "url": "https://hnrss.org/frontpage",
    "title": "Hacker News",
    "folder": "Tech"
+  },
+  {
+   "id": "444-hu-feed",
+   "url": "https://444.hu/feed",
+   "title": "444",
+   "folder": "Politika"
   }
  ],
  "rules": [
   {
+   "keyword": "kripto, bitcoin",
    "type": "highlight",
-   "keyword": "kripto",
    "match": "any",
    "field": "any"
+  },
+  {
+   "keyword": "horoszkóp",
+   "type": "mute",
+   "match": "any",
+   "field": "title"
   }
  ],
  "settings": {
@@ -33,7 +57,7 @@
   "fullText": true,
   "reportHour": 7
  },
- "source": "feeds.json",
+ "source": "sheet",
  "error": null,
- "loadedAt": "2027-01-01T12:55:35.073Z"
+ "loadedAt": "2027-01-01T12:58:40.786Z"
 }

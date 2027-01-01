@@ -3,31 +3,58 @@
   "telex": {
    "ok": true,
    "error": null,
-   "lastFetched": "2027-01-01T12:55:35.384Z",
-   "newCount": 1,
+   "lastFetched": "2027-01-01T12:58:40.986Z",
+   "newCount": 0,
    "title": "Telex",
    "site": "https://telex.hu/rss",
-   "lastOk": "2027-01-01T12:55:35.384Z"
+   "lastOk": "2027-01-01T12:58:40.986Z"
   },
   "hvg": {
    "ok": true,
    "error": null,
-   "lastFetched": "2027-01-01T12:55:35.417Z",
+   "lastFetched": "2027-01-01T12:58:41.125Z",
    "title": "HVG",
    "site": "https://hvg.hu",
    "newCount": 0,
-   "lastOk": "2027-01-01T12:55:35.417Z"
+   "lastOk": "2027-01-01T12:58:41.125Z"
   },
   "hn": {
    "ok": true,
    "error": null,
-   "lastFetched": "2027-01-01T12:55:35.614Z",
+   "lastFetched": "2027-01-01T12:58:41.196Z",
    "title": "Hacker News",
    "site": "https://news.ycombinator.com/",
-   "newCount": 1,
-   "lastOk": "2027-01-01T12:55:35.614Z"
+   "newCount": 0,
+   "lastOk": "2027-01-01T12:58:41.196Z"
+  },
+  "feeds-bbci-co-uk-news-world-rss-xml": {
+   "ok": true,
+   "error": null,
+   "lastFetched": "2027-01-01T12:58:41.037Z",
+   "lastOk": "2027-01-01T12:58:41.037Z",
+   "title": "BBC World",
+   "site": "https://www.bbc.co.uk/news/world",
+   "newCount": 38
+  },
+  "444-hu-feed": {
+   "ok": true,
+   "error": null,
+   "lastFetched": "2027-01-01T12:58:41.245Z",
+   "lastOk": "2027-01-01T12:58:41.245Z",
+   "title": "444",
+   "site": "https://444.hu/feed",
+   "newCount": 30
+  },
+  "theguardian-com-world-rss": {
+   "ok": true,
+   "error": null,
+   "lastFetched": "2027-01-01T12:58:42.686Z",
+   "lastOk": "2027-01-01T12:58:42.686Z",
+   "title": "The Guardian – World",
+   "site": "https://www.theguardian.com/world",
+   "newCount": 45
   }
  },
- "lastRefresh": "2027-01-01T12:55:36.883Z",
- "newLast": 2
+ "lastRefresh": "2027-01-01T12:58:55.582Z",
+ "newLast": 113
 }
