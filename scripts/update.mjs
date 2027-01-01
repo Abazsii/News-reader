@@ -74,6 +74,13 @@ async function discover(html, base) {
   return l ? new URL(l.getAttribute('href'), base).href : null;
 }
 
+// Szabálytalan dátumnál (pl. "Tue, 22 Dec 2026 0:00:00 T") legalább a napot kiolvassuk; ha az sem megy, a letöltés ideje marad
+function dateOf(it) {
+  const d = new Date(it.isoDate || it.pubDate || NaN); if (!isNaN(d)) return d;
+  const m = /\d{1,2} [A-Za-z]{3} \d{4}/.exec(it.pubDate || ''), x = m ? new Date(m[0] + ' 00:00 UTC') : d;
+  return isNaN(x) ? new Date() : x;
+}
+
 async function pool(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) { const k = i++; await fn(list[k], k); } })); }
 
 const parser = new Parser({ customFields: { item: [['content:encoded', 'contentEncoded'], ['media:content', 'media', { keepArray: true }], ['media:thumbnail', 'thumb'], ['dc:creator', 'creator']] } });
@@ -91,6 +98,8 @@ const feeds = wanted.length ? must(await db.from('feeds').select('*').in('id', w
 console.log(`${feeds.length} feed letöltése…`);
 
 let budget = MAX_FULLTEXT_PER_RUN, total = 0;
+// A megőrzési időnél régebbi cikket be sem vesszük: a takarítás azonnal törölné, és fölöslegesen vinné a teljes szövegek keretét
+const oldest = Date.now() - set.keepDays * 864e5;
 const report = [];
 await pool(feeds, 4, async f => {
   const now = new Date().toISOString();
@@ -111,16 +120,16 @@ await pool(feeds, 4, async f => {
     const rows = [];
     for (const x of items) {
       const id = idOf(x.link); if (have.has(id) || rows.some(r => r.id === id)) continue;
+      const d = dateOf(x.it); if (d < oldest) continue;
       const raw = x.it.contentEncoded || x.it.content || x.it.summary || '';
       let html = clean(raw, x.link), image = firstImage(x.it, raw), full = false, tries = 0;
       if (set.fullText && textOf(html).length < FULLTEXT_MIN && budget > 0) {
         budget--; tries = 1;
         try { const r = await fullText(x.link); if (r && textOf(r.html).length > textOf(html).length) { html = r.html; full = true; image ||= r.image; } } catch { /* fizetős vagy tiltó oldal: marad a feed szövege */ }
       }
-      const d = new Date(x.it.isoDate || x.it.pubDate || Date.now());
       rows.push({
         id, feed_id: f.id, title: decode(x.it.title || '(cím nélkül)').trim().slice(0, 500), link: x.link,
-        published_at: (isNaN(d) ? new Date() : d > new Date() ? new Date() : d).toISOString(),
+        published_at: (d > new Date() ? new Date() : d).toISOString(),
         author: String(x.it.creator || x.it.author || '').slice(0, 120), summary: textOf(raw || html).slice(0, 300),
         image: image.startsWith('https://') ? image : null, content: html, full_text: full, fulltext_tries: tries, search: textOf(html).slice(0, 4000)
       });
