@@ -23,15 +23,22 @@ a{color:var(--gi)}
 .h{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500}
 :root{--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px);--hh:calc(56px + var(--top))}
 .app{display:grid;grid-template-columns:240px minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:var(--hh) minmax(0,1fr);height:100vh;height:100dvh;height:var(--apph,100dvh)}
-.app.hascats{--hh:calc(102px + var(--top))}
+.app.hascats{--hh:calc(56px + var(--cath,46px) + var(--top))}
 header{grid-column:1/-1;padding-top:var(--top);border-bottom:1px solid var(--line);min-width:0}
 .hrow{display:flex;align-items:center;gap:10px;height:56px;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));min-width:0}
-.cats{display:flex;align-items:center;gap:6px;height:46px;padding:0 max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left));overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+/* Legfeljebb két sor: a fitCats() addig tömörít (k1–k3), amíg elfér; ha úgy sem, két sorban oldalra húzható (kx) */
+.cats{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));scrollbar-width:none}
+.cats.two .cat{flex:1 0 auto;justify-content:center}
+.cats.k1,.cats.k2,.cats.k3,.cats.kx{gap:5px}
+.cats.k1 .cat{padding:4px 9px;font-size:13px;gap:4px}.cats.k1 .n{font-size:11px}
+.cats.k2 .cat{padding:4px 7px;font-size:12.5px;gap:3px}.cats.k2 .n{font-size:10.5px}
+.cats.k3 .cat{padding:4px 6px;font-size:12px}.cats.k3 .n,.cats.kx .n{display:none}
+.cats.kx{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;overscroll-behavior-x:contain}.cats.kx .cat{justify-content:center}
 .cats::-webkit-scrollbar{display:none}.cats[hidden]{display:none}
 .cat{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 13px;border:1px solid var(--line);border-radius:999px;font-size:13.5px;font-weight:500;color:var(--mute);white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .cat .n{font-size:12px;font-variant-numeric:tabular-nums;opacity:.8}.cat .n:empty{display:none}
 .cat[aria-pressed=true]{background:var(--g);border-color:var(--g);color:#fff}
-.cat[aria-pressed=false]{background:var(--bg);text-decoration:line-through;text-decoration-thickness:1px}.cat[aria-pressed=false] .n{display:none}
+.cat[aria-pressed=false]{background:var(--bg)}.cat[aria-pressed=false] .cn{text-decoration:line-through;text-decoration-thickness:1px}
 .cat.all{color:var(--gi);font-weight:600}.cat.all:disabled{color:var(--mute);opacity:.55;cursor:default}
 .cats .cat:focus-visible{outline-offset:-3px;outline-color:currentColor}
 .brand{font-size:20px;display:flex;align-items:center;gap:8px;white-space:nowrap}
@@ -349,10 +356,15 @@ function tapCat(g){const now=Date.now(),dbl=catTap.g===g&&now-catTap.t<400;catTa
 function renderCats(){
   const el=$('#cats'),G=catNames(),on=catsOn(),show=G.length>1;el.hidden=!show;$('#app').classList.toggle('hascats',show);if(!show)return;
   const key=JSON.stringify(G);
-  if(el.dataset.key!==key){el.dataset.key=key;el.innerHTML=`<button class="cat all" data-catall title="Minden kategória bekapcsolása">Mind</button>`+G.map(g=>`<button class="cat" data-cat="${esc(g)}" title="Koppintás: be / ki. Dupla koppintás: csak ez.">${esc(g)}<span class="n"></span></button>`).join('')}
+  if(el.dataset.key!==key){el.dataset.key=key;el.innerHTML=`<button class="cat all" data-catall title="Minden kategória bekapcsolása">Mind</button>`+G.map(g=>`<button class="cat" data-cat="${esc(g)}" title="Koppintás: be / ki. Dupla koppintás: csak ez."><span class="cn">${esc(g)}</span><span class="n"></span></button>`).join('')}
   const un={};S.vis.forEach(i=>{if(!i.read){const g=folderOf(i.feed_id);un[g]=(un[g]||0)+1}});
   el.querySelectorAll('[data-cat]').forEach(b=>{const g=b.dataset.cat;b.setAttribute('aria-pressed',on.includes(g));b.querySelector('.n').textContent=un[g]||''});
-  el.querySelector('[data-catall]').disabled=on.length===G.length&&!S.feed}
+  el.querySelector('[data-catall]').disabled=on.length===G.length&&!S.feed;fitCats()}
+function fitCats(){const el=$('#cats');if(el.hidden)return;const rows=()=>new Set([...el.children].map(b=>b.offsetTop)).size;
+  let n;for(const k of['','k1','k2','k3']){el.className=('cats '+k).trim();n=rows();if(n<=2)break}
+  if(n>2)el.classList.add('kx');else el.classList.toggle('two',n===2);
+  $('#app').style.setProperty('--cath',el.offsetHeight+'px')}
+addEventListener('resize',fitCats);document.fonts?.ready.then(fitCats);document.fonts?.addEventListener?.('loadingdone',fitCats);
 function renderSide(){
   const c=f=>S.vis.filter(f).length;
   const V=[['all','Minden cikk',c(i=>!i.read)],['starred','Csillagozott',c(i=>i.starred)],['later','Később olvasom',c(i=>i.later)],['hl','Kulcsszavas',c(i=>i.tags.length)]];
